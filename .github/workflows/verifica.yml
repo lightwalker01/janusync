@@ -10,7 +10,7 @@ jobs:
   verifica:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env: { MAX_MB: 100 }
+    env: { MAX_MB: 90 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,8 +22,8 @@ jobs:
           curl --fail --silent http://localhost:7979/health
           docker compose logs
           docker stats --no-stream --format 'Memoria: {{.MemUsage}}' janusync
-          size=$(( $(docker image inspect janusync --format '{{.Size}}') / 1000000 ))
-          echo "Immagine: $size MB" | tee -a "$GITHUB_STEP_SUMMARY"
+          size=$(docker run --rm --user root janusync du -sxm / | cut -f1)
+          echo "Immagine su disco: $size MB" | tee -a "$GITHUB_STEP_SUMMARY"
           [ "$size" -le "$MAX_MB" ]
       - name: Le fonti nell'immagine
         run: >

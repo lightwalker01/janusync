@@ -7,7 +7,7 @@ export JANUSYNC_URL="https://${CODESPACE_NAME}-7979.${GITHUB_CODESPACES_PORT_FOR
 
 npm test
 docker compose up --detach --build --wait
-docker image inspect janusync --format '{{.Size}}' | awk '{ printf "\nImmagine: %.0f MB\n", $1 / 1e6 }'
+echo -e "\nImmagine su disco: $(docker run --rm --user root janusync du -sxm / | cut -f1) MB"
 docker stats --no-stream --format 'Memoria: {{.MemUsage}}' janusync
 [ -n "${TMDB_API_KEY:-}" ] || echo 'Manca TMDB_API_KEY: risponderà solo VixSrc.'
 
