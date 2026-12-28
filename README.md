@@ -1,3 +1,14 @@
+> [!IMPORTANT]
+> **JanuSync è un fork personale di [qwertyuiop8899/PriSynx](https://github.com/qwertyuiop8899/PriSynx).**
+> Si ispira liberamente a PriSynx e ne personalizza largamente codice e funzionalità: da raccolta di plugin per Nuvio diventa un server proprio, con addon, plugin e pagina di amministrazione. Parte delle fonti resta basata sui file originali.
+> È un progetto esclusivamente personale e a scopo didattico: non è affiliato all'autore originale, non offre istanze pubbliche né supporto.
+> Il codice originale e i relativi crediti appartengono ai rispettivi autori.
+> JanuSync non ospita né distribuisce contenuti. Ognuno è responsabile dell'uso che ne fa, nel rispetto del diritto d'autore e dei termini di servizio delle fonti.
+>
+> **Stato: in sviluppo.** Il codice di questo ramo è ancora quello di PriSynx. Tutto ciò che segue è il README originale: funzioni e link di installazione riguardano PriSynx, non JanuSync.
+
+---
+
 # PriSynx Suite
 
 Suite di plugin per **Nuvio** e **NuvioTV** per lo streaming in lingua italiana e internazionale, con supporto ad auto-delay audio, multi-qualità (fino a 4K) e sorgenti dirette.
