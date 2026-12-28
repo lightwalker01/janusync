@@ -90,6 +90,8 @@ Misure del 28 dicembre 2026, siti simulati con 20 ms di ritardo a richiesta:
 | Dieci ricerche insieme | 924 ms | 63 ms |
 | Memoria massima | 431 MB | 46 MB |
 
+L'immagine Docker occupa 75 MB su disco (29 da scaricare); appena avviato il container usa 19 MB di memoria. La verifica automatica fallisce oltre 90 MB su disco.
+
 ## Provenienza delle fonti
 
 I moduli riproducono il comportamento dei file di [PriSynx](https://github.com/qwertyuiop8899/PriSynx) di **qwertyuiop8899**. Le novità dell'originale si seguono confrontando il file sul ramo `main` con il commit indicato.
