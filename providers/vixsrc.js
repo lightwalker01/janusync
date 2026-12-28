@@ -1,7 +1,7 @@
 // VixSrc - Nuvio provider: Direct streaming from VixSrc in HD/FHD with multi-audio and Italian tracks.
 // Written without async/await (generators via __async) so it runs seamlessly on Hermes and QuickJS plugin runtimes.
 
-var TMDB_KEY = (typeof TMDB_API_KEY !== "undefined" && TMDB_API_KEY) ? TMDB_API_KEY : "68e094699525b18a70bab2f86b1fa706";
+var TMDB_KEY = (typeof TMDB_API_KEY !== "undefined" && TMDB_API_KEY) ? TMDB_API_KEY : "";
 var TMDB_BASE = "https://api.themoviedb.org/3";
 
 var VIX_DOMAINS_URL = "https://raw.githubusercontent.com/realbestia1/domains/refs/heads/main/domains.json";

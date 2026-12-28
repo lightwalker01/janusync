@@ -4,7 +4,6 @@
 
 var DOMAINS_URL = 'https://raw.githubusercontent.com/qwertyuiop8899/streamvix/main/config/domains.json';
 var DEFAULT_DOMAIN = 'guardoseries.autos';
-var TMDB_KEY_FALLBACK = '68e094699525b18a70bab2f86b1fa706';
 var UA = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 var LOADM_KEY = 'kiemtienmua911ca';
 var LOADM_IV = '1234567890oiuytr';
@@ -392,7 +391,7 @@ function getDomain() {
 
 function tmdbKey() {
   try { if (typeof TMDB_API_KEY === 'string' && TMDB_API_KEY.length > 10) return TMDB_API_KEY; } catch (e) { }
-  return TMDB_KEY_FALLBACK;
+  return '';
 }
 
 function getInfo(id, isTv) {

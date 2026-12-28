@@ -1,11 +1,9 @@
 // Altadefinizione - provider locale per NuvioTV / Nuvio Mobile.
 // Usa /api/player-sources del sito (MP4 720p su piu' edge CDN, link legati all'IP del dispositivo).
-// Cookie provati in ordine: SCRAPER_SETTINGS.altadefinizioneCookie, ADS_COOKIE di realbestia domains.json, OWN_COOKIE.
+// Serve il cookie del proprio accesso, in SCRAPER_SETTINGS.altadefinizioneCookie.
 
 var DOMAINS_URL = 'https://raw.githubusercontent.com/realbestia1/domains/refs/heads/main/domains.json';
 var DEFAULT_BASE = 'https://altastreaming.duckdns.org';
-var OWN_COOKIE = 'sid=792f037704b97c9a9eeec018c164add1cefb56aacbd4c96e1b505ca3e5219a9f';
-var TMDB_KEY_FALLBACK = '68e094699525b18a70bab2f86b1fa706';
 var UA = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 var MAX_STREAMS = 2;
 var MAX_PROBES = 4;
@@ -81,14 +79,14 @@ function getConfig() {
     try { custom = String((globalThis.SCRAPER_SETTINGS || {}).altadefinizioneCookie || '').trim(); } catch (e) { }
     return {
       base: /^https?:\/\/[^/]+$/i.test(base) ? base : DEFAULT_BASE,
-      cookies: [custom, String(cfg.ADS_COOKIE || '').trim(), OWN_COOKIE].filter(function (c, i, a) { return c && a.indexOf(c) === i; })
+      cookies: custom ? [custom] : []
     };
   });
 }
 
 function tmdbKey() {
   try { if (typeof TMDB_API_KEY === 'string' && TMDB_API_KEY.length > 10) return TMDB_API_KEY; } catch (e) { }
-  return TMDB_KEY_FALLBACK;
+  return '';
 }
 
 function getInfo(id, isTv, season, episode) {

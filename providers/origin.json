@@ -6,19 +6,36 @@
   "files": {
     "altadefinizione.js": {
       "commit": "07e03ecbef22e2369a14a36f6de998b69ee04b15",
-      "sha256": "2cf39d1a79113f1cc796b72e02207611c5eded876d470eacd6a68e8f3cde557d"
+      "originalSha256": "2cf39d1a79113f1cc796b72e02207611c5eded876d470eacd6a68e8f3cde557d",
+      "sha256": "22f4ee463dee6995b1ec79f6a24eeb018c47cd559c0701618e8d2c845e77c031",
+      "changes": [
+        "tolta la chiave TMDB dell'autore",
+        "tolto il cookie di sessione altrui: vale solo quello dell'utente"
+      ]
     },
     "guardoserie.js": {
       "commit": "3320ffb20f86c8ca1524933ec192966ad6906cff",
-      "sha256": "4389089d50e01b456a2b1c1f32eb28fb49db66dc5a8277b47c7330b64075609e"
+      "originalSha256": "4389089d50e01b456a2b1c1f32eb28fb49db66dc5a8277b47c7330b64075609e",
+      "sha256": "3b4ebefe529e3b3b1b70032b1f3c4512d520bfb26c22ce29924428ecd292bfe4",
+      "changes": [
+        "tolta la chiave TMDB dell'autore"
+      ]
     },
     "raiplay.js": {
       "commit": "fe4ba4db2e8b058a9af6a8f3eca176d5f99ff762",
-      "sha256": "798f96f235c27181b2df2df8622bf44700135b9bd68c583acc02d309de7fe479"
+      "originalSha256": "798f96f235c27181b2df2df8622bf44700135b9bd68c583acc02d309de7fe479",
+      "sha256": "8cedf55035d0c5f21bc991f02db09f3997518ab2211dae22a042811ac6371378",
+      "changes": [
+        "tolta la chiave TMDB dell'autore"
+      ]
     },
     "vixsrc.js": {
       "commit": "4d7cc705b0ad7d22bb01baf964c8fa0d1a74cee0",
-      "sha256": "bfad4ab63a2181be58370e31a4f70c34aebec6ec7502a28a5557a4982b04942e"
+      "originalSha256": "bfad4ab63a2181be58370e31a4f70c34aebec6ec7502a28a5557a4982b04942e",
+      "sha256": "3e1c1ca019e47e10399b6c3a349750c0d830bd9d536f69423eb247cb914b289e",
+      "changes": [
+        "tolta la chiave TMDB dell'autore"
+      ]
     }
   }
 }

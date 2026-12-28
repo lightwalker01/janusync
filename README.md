@@ -56,9 +56,9 @@ Il codice delle fonti gira in un thread separato, senza accesso a file, processi
 
 ## Fonti riprese da PriSynx
 
-I quattro file in `providers/` sono di **qwertyuiop8899** e per ora restano identici agli originali. `providers/origin.json` indica per ciascuno il commit di provenienza e l'impronta: un test segnala qualsiasi modifica.
+I quattro file in `providers/` sono di **qwertyuiop8899**, senza le credenziali che contenevano. `providers/origin.json` indica per ciascuno il commit di provenienza, le modifiche e l'impronta: un test segnala qualsiasi cambiamento non dichiarato.
 
-Per riprendere una correzione si copia il file dal ramo `main`, che segue PriSynx, e si aggiorna `origin.json`.
+Per riprendere una correzione si parte dal ramo `main`, che segue PriSynx, si riportano le modifiche e si aggiorna `origin.json`.
 
 ## Sviluppo
 

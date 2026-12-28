@@ -4,7 +4,6 @@
 // Con UA non-browser il relinker restituisce anche le varianti 3600/5000 (1080p).
 
 var BASE = 'https://www.raiplay.it';
-var TMDB_KEY_FALLBACK = '68e094699525b18a70bab2f86b1fa706';
 var WEB_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 var PLAY_UA = 'okhttp/4.12.0';
 var RAI_HEADERS = { 'User-Agent': WEB_UA, 'Referer': 'https://www.raiplay.it/', 'Accept': 'application/json, text/plain, */*' };
@@ -116,7 +115,7 @@ function codecLabel(codecs) {
 
 function tmdbKey() {
   try { if (typeof TMDB_API_KEY === 'string' && TMDB_API_KEY.length > 10) return TMDB_API_KEY; } catch (e) { }
-  return TMDB_KEY_FALLBACK;
+  return '';
 }
 
 function getInfo(id, isMovie) {
