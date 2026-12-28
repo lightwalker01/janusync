@@ -1,0 +1,24 @@
+{
+  "repository": "https://github.com/qwertyuiop8899/PriSynx",
+  "author": "qwertyuiop8899",
+  "version": "1.5.28",
+  "takenFrom": "3320ffb20f86c8ca1524933ec192966ad6906cff",
+  "files": {
+    "altadefinizione.js": {
+      "commit": "07e03ecbef22e2369a14a36f6de998b69ee04b15",
+      "sha256": "2cf39d1a79113f1cc796b72e02207611c5eded876d470eacd6a68e8f3cde557d"
+    },
+    "guardoserie.js": {
+      "commit": "3320ffb20f86c8ca1524933ec192966ad6906cff",
+      "sha256": "4389089d50e01b456a2b1c1f32eb28fb49db66dc5a8277b47c7330b64075609e"
+    },
+    "raiplay.js": {
+      "commit": "fe4ba4db2e8b058a9af6a8f3eca176d5f99ff762",
+      "sha256": "798f96f235c27181b2df2df8622bf44700135b9bd68c583acc02d309de7fe479"
+    },
+    "vixsrc.js": {
+      "commit": "4d7cc705b0ad7d22bb01baf964c8fa0d1a74cee0",
+      "sha256": "bfad4ab63a2181be58370e31a4f70c34aebec6ec7502a28a5557a4982b04942e"
+    }
+  }
+}
