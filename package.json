@@ -2,7 +2,12 @@
   "name": "janusync",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "Film e serie TV alla massima qualità, con audio italiano: un server, un addon e un plugin Nuvio.",
   "engines": { "node": ">=22" },
-  "scripts": { "start": "node server/index.mjs", "links": "node server/links.mjs", "test": "node --test 'server/test/*.test.mjs'" }
+  "scripts": {
+    "start": "node src/index.js",
+    "links": "node src/index.js links",
+    "test": "node --expose-gc --test 'test/*.test.js'"
+  }
 }

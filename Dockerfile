@@ -1,13 +1,15 @@
-FROM node:22-alpine
+FROM alpine:3.24
+# Solo il motore di Node 24 LTS: niente npm, corepack o strumenti di compilazione.
+RUN apk add --no-cache nodejs \
+  && adduser -D -H -u 1000 janusync \
+  && install -d -o janusync -g janusync /data
 WORKDIR /app
 COPY package.json ./
-COPY config ./config
-COPY server/*.mjs ./server/
-COPY providers ./providers
-RUN mkdir /data && chown node:node /data
-USER node
-ENV NODE_ENV=production JANUSYNC_DATA=/data JANUSYNC_PORT=7979
+COPY src ./src
+USER janusync
+ENV NODE_ENV=production JANUSYNC_DATA=/data
 VOLUME /data
 EXPOSE 7979
-HEALTHCHECK --interval=30s --timeout=5s CMD ["node", "-e", "fetch('http://127.0.0.1:'+process.env.JANUSYNC_PORT+'/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-CMD ["node", "server/index.mjs"]
+HEALTHCHECK --interval=60s --timeout=5s --start-period=10s --start-interval=1s CMD wget -qO /dev/null "http://127.0.0.1:${JANUSYNC_PORT:-7979}/health"
+# Le ricerche occupano pochi MB: con un limite basso la memoria viene liberata prima.
+CMD ["node", "--max-old-space-size=96", "src/index.js"]

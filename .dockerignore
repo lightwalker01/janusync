@@ -1,4 +1,3 @@
-.git
-data
-docs
-server/test
+*
+!package.json
+!src

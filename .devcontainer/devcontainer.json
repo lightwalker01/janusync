@@ -1,0 +1,12 @@
+{
+  "name": "JanuSync",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24",
+  "features": { "ghcr.io/devcontainers/features/docker-in-docker:2": {} },
+  "hostRequirements": { "cpus": 2 },
+  "forwardPorts": [7979],
+  "portsAttributes": { "7979": { "label": "JanuSync", "onAutoForward": "silent" } },
+  "secrets": {
+    "TMDB_API_KEY": { "description": "Chiave TMDB v3, 32 caratteri", "documentationUrl": "https://www.themoviedb.org/settings/api" },
+    "JANUSYNC_ADS_COOKIE": { "description": "Facoltativo: cookie del proprio accesso ad Altadefinizione" }
+  }
+}
