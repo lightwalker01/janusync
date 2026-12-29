@@ -69,15 +69,51 @@ function vixsrc({ pathname, search, searchParams }, { headers }) {
   );
 }
 
+/** VixSrc che nega il 1080p, come ai server cloud. */
+export const limitedVixsrc = (url, request) => {
+  if (url.searchParams.get('h') === '1') return { status: 403, headers: {}, text: '' };
+  const answer = vixsrc(url, request);
+  return { ...answer, text: answer.text.replace('canPlayFHD = true', 'canPlayFHD = false; window.streams = [{ "quality":1080 }]') };
+};
+
+const community = (props) => page(`<div id="app" data-page="${JSON.stringify({ props }).replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></div>`);
+const COMMUNITY_TITLES = {
+  '/it/titles/11-inception-il-gioco': { title: { id: 11, tmdb_id: 999, imdb_id: null } },
+  '/it/titles/12-inception': { title: { id: 12, tmdb_id: 27205, imdb_id: 'tt1375666' } },
+  '/it/titles/13-breaking-bad/season-1': { title: { id: 13, tmdb_id: null, imdb_id: 'tt0903747' }, loadedSeason: { number: 1, episodes: [{ id: 501, number: 1 }, { id: 502, number: 2 }] } },
+};
+function streamingcommunity({ pathname, searchParams }) {
+  const text = searchParams.get('q');
+  if (text === 'inception') return community({ titles: [{ id: 11, slug: 'inception-il-gioco', name: 'Inception "il gioco"' }, { id: 12, slug: 'inception', name: 'Inception' }] });
+  if (text === 'breaking bad') return community({ titles: [{ id: 13, slug: 'breaking-bad', name: 'Breaking Bad' }] });
+  if (text) return community({ titles: [] });
+  if (COMMUNITY_TITLES[pathname]) return community(COMMUNITY_TITLES[pathname]);
+  const frame = { '/it/iframe/12': 'film', '/it/iframe/13?episode_id=502': 'episodio' }[`${pathname}${searchParams.has('episode_id') ? `?episode_id=${searchParams.get('episode_id')}` : ''}`];
+  return frame ? page(`<iframe class="w-full" src="https://vixcloud.co/embed/${frame}?token=t&amp;canPlayFHD=1&amp;scz=1&amp;lang=it"></iframe>`) : missing;
+}
+function vixcloud({ pathname, searchParams }) {
+  if (pathname.startsWith('/embed/')) return page(`<script>window.masterPlaylist = { params: { 'token': 'sc', 'expires': '9' }, url: 'https://vixcloud.co/playlist/${pathname.slice(7)}' }; window.canPlayFHD = false</script>`);
+  const allowed = ['h', 'scz'].every((name) => searchParams.get(name) === '1') && searchParams.get('token') === 'sc';
+  if (!allowed) return { status: 403, headers: {}, text: '' };
+  return m3u8('#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Italian",LANGUAGE="ita",URI="/playlist/1?rendition=ita"',
+    ...variant(1920, 1080, 4500000, '/playlist/1?rendition=1080p', ',AUDIO="audio"'), ...variant(1280, 720, 1800000, '/playlist/1?rendition=720p', ',AUDIO="audio"'));
+}
+
 const card = (path, name, poster, year) => `<div data-movie-id="1" class="ml-item">
   <a href="https://guardoseries.autos/${path}/" data-url="" class="ml-mask jt" oldtitle="${name}" title=""><img data-original="https://image.tmdb.org/t/p/w185/${poster}.jpg" class="lazy" alt="${name}"/><span class="mli-info"><h2>${name}</h2></span></a>
   <div class="jt-info"><a href="https://guardoseries.autos/release-year/${year}/" rel="tag">${year}</a></div></div>`;
 
-function guardoserie({ pathname, searchParams }) {
+function guardoserie({ pathname, searchParams }, { body }) {
   const text = searchParams.get('s');
   if (text === 'breaking bad') return page(card('serie/breaking-bad-altro', 'Breaking Bad - Dietro le quinte', 'x1', 2013) + card('serie/breaking-bad-streaming', 'Breaking Bad', 'poster1396', 2008));
   if (text === 'inception') return page(card('inception-2', 'Inception &#8211; Origini', 'x2', 2022) + card('inception', 'Inception', 'poster27205', 2010));
   if (text) return page('<h1>Nessun risultato</h1>');
+  if (pathname === '/wp-admin/admin-ajax.php') {
+    if (new URLSearchParams(body).get('swpquery') !== 'matrix') return { status: 400, headers: {}, text: '0' };
+    return page('<a href="https://guardoseries.autos/matrix-1973/" class="ss-title">Matrix</a><a class="ss-title" href="https://guardoseries.autos/matrix/">Matrix</a>');
+  }
+  const detail = { '/matrix-1973/': 1973, '/matrix/': 1999 }[pathname];
+  if (detail) return page(`<meta property="og:title" content="Matrix - Guardaserie"/><a href="/release-year/${detail}/">${detail}</a><div id="player2"><iframe src="https://loadm.cam/#matrix"></iframe></div>`);
   if (pathname === '/episodio/breaking-bad-streaming-stagione-1-episodio-1/') {
     return page(`<div id="player2"><ul class="idTabs"><li><a href="#tab1">Italiano</a></li><li><a href="#tab2">SUB ITA</a></li></ul>
       <div id="tab1"><iframe data-src="https://uqload.vc/e/abc123" src="about:blank"></iframe></div>
@@ -99,7 +135,10 @@ function uqload(url, { body }) {
 const item = (path_id, name, more = {}) => ({ path_id, name, ...more });
 const RAI = {
   '/programmi/inception.json': { name: 'Inception', program_info: { typology: 'Film', year: '2010' }, first_item_path: '/video/film.json' },
-  '/video/film.json': { video: { content_url: 'https://mediapolis.rai.it/relinker/relinkerServlet.htm?cont=film' } },
+  '/video/film.json': { video: {
+    content_url: 'https://mediapolis.rai.it/relinker/relinkerServlet.htm?cont=film',
+    subtitlesArray: [{ language: 'it', url: '/sottotitoli/film.srt' }, { language: 'en', url: 'https://altrove.example/film.srt' }],
+  } },
   '/programmi/ilcommissario.json': {
     name: 'Il commissario', program_info: { typology: 'Fiction', year: '1999' },
     blocks: [
@@ -129,7 +168,7 @@ function raiplay({ pathname }, { body }) {
 export function fakeInternet(overrides = {}) {
   const calls = [];
   const sites = {
-    'api.themoviedb.org': tmdb, 'vixsrc.to': vixsrc, 'guardoseries.autos': guardoserie, 'uqload.vc': uqload, 'www.raiplay.it': raiplay,
+    'api.themoviedb.org': tmdb, 'vixsrc.to': vixsrc, 'streamingcommunityz.services': streamingcommunity, 'vixcloud.co': vixcloud, 'guardoseries.autos': guardoserie, 'uqload.vc': uqload, 'www.raiplay.it': raiplay,
     'loadm.cam': () => json({ url: 'https://s9.loadm-cdn.example.net/film/master.m3u8' }),
     's7.video-cdn.example.org': () => m3u8(...variant(1280, 720, 3000000, 'v.m3u8')),
     's9.loadm-cdn.example.net': () => m3u8(...variant(1920, 1080, 6000000, 'v.m3u8')),

@@ -5,8 +5,10 @@ import { SourceError, USER_AGENT } from '../net/client.js';
 const UQLOAD = /(^|\.)uqload\.[a-z]{2,}$/;
 const LOADM = 'loadm.cam';
 const MIN_SCORE = 5;
+const MAX_PAGES = 3;
 const TITLE_PARTS = /\s+[-\u2013\u2014:|]\s+|:\s+/;
 
+const releaseYear = (text) => Number(firstMatch(text, /release-year\/(\d{4})/)) || 0;
 const posterFile = (text = '') => firstMatch(text, /([A-Za-z0-9]+)\.(?:jpe?g|png|webp)/);
 
 /** Somiglianza fra una scheda del sito e il titolo cercato. Locandina e titolo esatto pesano più dell'anno. */
@@ -24,21 +26,31 @@ export function score(card, info) {
 }
 
 export function parseCards(html) {
-  const year = (text) => Number(firstMatch(text, /release-year\/(\d{4})/)) || 0;
   const cards = html.split(/<div[^>]*class="ml-item"[^>]*>/).slice(1).map((block) => ({
     url: firstMatch(block, /<a[^>]*href="([^"]+)"/),
     name: firstMatch(block, /oldtitle="([^"]*)"/, /<h2>([^<]*)<\/h2>/) ?? '',
     poster: posterFile(firstMatch(block, /(?:data-original|data-src)="([^"]*image\.tmdb\.org[^"]*)"/)),
-    year: year(block),
+    year: releaseYear(block),
   }));
-  if (cards.length || !/id="(player2|seasons)"/.test(html)) return cards;
   // Con un solo risultato il sito porta direttamente alla scheda.
-  return [{
+  return cards.length || !/id="(player2|seasons)"/.test(html) ? cards : [parseTitle(html)];
+}
+
+/** Dati di una scheda dalla sua pagina. */
+function parseTitle(html) {
+  return {
     url: firstMatch(html, /<link[^>]*rel="canonical"[^>]*href="([^"]+)"/, /property="og:url" content="([^"]+)"/),
     name: (firstMatch(html, /property="og:title" content="([^"]+)"/) ?? '').replace(/\s*-\s*Guardaserie\s*$/i, ''),
     poster: posterFile(firstMatch(html, /data-bg-image="url\(&#039;([^&]+)&#039;\)"/)),
-    year: year(html),
-  }];
+    year: releaseYear(html),
+  };
+}
+
+/** Per le serie con indirizzi irregolari: l'episodio in base al posto nell'elenco. Se l'indirizzo ha già i numeri, il posto non serve. */
+export function linkByPosition(html, season, episode) {
+  const list = html.split(/class="les-content"/).slice(1)[season - 1]?.split('</div>', 1)[0] ?? '';
+  const link = [...list.matchAll(/href="([^"]+\/episodio\/[^"]+)"/g)].map(([, url]) => url)[episode - 1];
+  return link && !/-stagione-\d+-episodio-\d+/.test(link) ? link : undefined;
 }
 
 /** Player della pagina, con l'etichetta della scheda che li contiene. */
@@ -88,11 +100,31 @@ export class Guardoserie {
 
   async #card(info, http, accepts) {
     const words = (name) => normalize(name).split(' ').slice(0, 3).join(' ');
-    for (const text of new Set([words(info.name), words(info.original)].filter(Boolean))) {
+    const texts = new Set([words(info.name), words(info.original)].filter(Boolean));
+    for (const text of texts) {
       const html = await http.text(`/?s=${encodeURIComponent(text)}`) ?? '';
       const [best] = parseCards(html).filter(({ url }) => url?.startsWith(`${http.site}/`) && accepts(new URL(url).pathname))
         .map((card) => ({ url: card.url, points: score(card, info) })).sort((a, b) => b.points - a.points);
       if (best?.points >= MIN_SCORE) return best.url;
+    }
+    for (const text of texts) {
+      const url = await this.#quickSearch(text, info, http, accepts);
+      if (url) return url;
+    }
+    return null;
+  }
+
+  /** I suggerimenti che il sito mostra mentre si scrive: a volte trovano titoli che la ricerca normale non dà. */
+  async #quickSearch(text, info, http, accepts) {
+    const html = await http.text('/wp-admin/admin-ajax.php', {
+      method: 'POST', body: new URLSearchParams({ action: 'searchwp_live_search', swpengine: 'default', swpquery: text, s: text }).toString(),
+      headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-requested-with': 'XMLHttpRequest', referer: `${http.site}/` },
+    }).catch((error) => { if (error instanceof SourceError) return null; throw error; });
+    const links = [...(html ?? '').matchAll(/<a[^>]*class="[^"]*ss-title[^>]*>/g)].map(([tag]) => firstMatch(tag, /href="([^"]+)"/))
+      .filter((url) => url?.startsWith(`${http.site}/`) && accepts(new URL(url).pathname));
+    // Qui mancano anno e locandina: si leggono dalla pagina, per non confondere due titoli uguali.
+    for (const url of [...new Set(links)].slice(0, MAX_PAGES)) {
+      if (score(parseTitle(await http.text(url) ?? ''), info) >= MIN_SCORE) return url;
     }
     return null;
   }
@@ -111,7 +143,8 @@ export class Guardoserie {
       if (page) return page;
     }
     // L'indirizzo dell'episodio non segue sempre il nome della serie: lo si cerca nella scheda.
-    const link = series && firstMatch(await http.text(series) ?? '', new RegExp(`href="([^"]+${suffix})/?"`, 'i'));
+    const list = series ? await http.text(series) ?? '' : '';
+    const link = firstMatch(list, new RegExp(`href="([^"]+${suffix})/?"`, 'i')) ?? linkByPosition(list, season, episode);
     return link ? this.#page(link, http) : null;
   }
 

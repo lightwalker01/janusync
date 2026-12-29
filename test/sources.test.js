@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MasterPlaylist } from '../src/lib/hls.js';
-import { parsePlayers, score } from '../src/sources/guardoserie.js';
-import { pickEpisode, seasonSets, yearsOf } from '../src/sources/raiplay.js';
-import { signedPlaylist, vixEpisode } from '../src/sources/vixsrc.js';
-import { json, missing } from './fixtures/sites.js';
+import { linkByPosition, parsePlayers, score } from '../src/sources/guardoserie.js';
+import { pickEpisode, seasonSets, subtitleFiles, yearsOf } from '../src/sources/raiplay.js';
+import { signedPlaylist, vixEpisode } from '../src/sources/vixcloud.js';
+import { json, limitedVixsrc, missing, page } from './fixtures/sites.js';
 import { episode, film, setup } from './helpers.js';
 
 const find = async (id, query, options) => {
@@ -31,6 +31,42 @@ test('VixSrc: se un identificativo non basta prova l\'altro', async () => {
 
 test('VixSrc: senza chiave TMDB risponde comunque', async () => {
   assert.equal((await find('vixsrc', film(), { env: {} })).videos.length, 2);
+});
+
+const limited = { 'vixsrc.to': limitedVixsrc };
+const communityCalls = ({ calls }) => calls.filter(({ host }) => host.startsWith('streamingcommunity'));
+
+test('VixSrc: se nega il 1080p lo chiede passando da StreamingCommunity', async () => {
+  for (const query of [film(), episode('1396', 1, 2)]) {
+    const { videos, net } = await find('vixsrc', query, { sites: limited });
+    assert.deepEqual(videos.map(({ quality, audio }) => [quality, audio]), [['1080p', ['ITA']], ['720p', ['ITA']]]);
+    assert.equal(videos[0].headers.Referer, 'https://vixcloud.co/');
+    assert.match(videos[0].playlist, /https:\/\/vixcloud\.co\/playlist\/1\?rendition=1080p/);
+    assert.ok(communityCalls(net).length <= 5);
+  }
+  assert.equal(communityCalls((await find('vixsrc', film())).net).length, 0, 'se il 1080p c\'è già non serve');
+});
+
+test('VixSrc: se l\'altra strada non riesce restano i suoi video', async () => {
+  const refuse = () => ({ status: 403, headers: {}, text: '' });
+  const cases = [
+    [film('603')], [episode('1396', 1, 1), { 'vixcloud.co': refuse }], [film(), { 'streamingcommunityz.services': refuse }],
+    [film(), { 'streamingcommunityz.services': () => page('<h1>nuovo sito</h1>') }],
+  ];
+  for (const [query, sites] of cases) {
+    const { videos, log } = await find('vixsrc', query, { sites: { ...limited, ...sites } });
+    assert.deepEqual(videos.map((v) => v.quality), ['720p', '480p']);
+    assert.doesNotMatch(log.join(), /interno/);
+  }
+});
+
+test('VixSrc: la prova spiega perché manca il 1080p', async () => {
+  const { search } = setup({ sites: limited });
+  assert.deepEqual((await search.test('vixsrc', film())).notes, [
+    'Il player dichiara: canPlayFHD = false; qualità del file 1080', 'Qualità senza h=1: 1280x720, 854x480',
+    'Qualità con h=1: vixsrc.to: HTTP 403', 'Passando da StreamingCommunity: 1920x1080, 1280x720',
+  ]);
+  assert.equal((await search.test('vixsrc', film('603'))).notes.at(-1), 'Passando da StreamingCommunity: titolo non trovato');
 });
 
 test('VixSrc: indirizzo firmato e player cambiato', () => {
@@ -66,11 +102,24 @@ test('Guardoserie: episodio con audio italiano prima dei sottotitoli', async () 
 
 test('Guardoserie: film da Loadm; video rimosso; titolo assente', async () => {
   assert.equal((await find('guardoserie', film())).videos[0].url, 'https://s9.loadm-cdn.example.net/film/master.m3u8');
-  for (const query of [episode('1396', 1, 2), film('603')]) {
+  for (const query of [episode('1396', 1, 2), film('637')]) {
     const { videos, log } = await find('guardoserie', query);
     assert.deepEqual(videos, []);
     assert.match(log[0], /non trovato/);
   }
+});
+
+test('Guardoserie: i suggerimenti come riserva, con l\'anno controllato sulla pagina', async () => {
+  const { videos, net } = await find('guardoserie', film('603'));
+  assert.equal(videos.length, 1);
+  assert.ok(net.calls.some(({ url }) => url.endsWith('/matrix-1973/')), 'il titolo uguale del 1973 è scartato');
+});
+
+test('Guardoserie: episodio per posizione solo se l\'indirizzo non ha i numeri', () => {
+  const list = (...links) => `<div class="les-content">${links.map((link) => `<a href="https://g.example/episodio/${link}/">x</a>`).join('')}</div>`;
+  const html = list('uno', 'due') + list('serie-stagione-2-episodio-3', 'finale');
+  const at = (season, number) => linkByPosition(html, season, number)?.split('/').at(-2);
+  assert.deepEqual([at(1, 2), at(2, 1), at(2, 2), at(1, 3), at(3, 1)], ['due', undefined, 'finale', undefined, undefined]);
 });
 
 test('Guardoserie: scelta della scheda', () => {
@@ -93,6 +142,12 @@ test('RaiPlay: film alla qualità più alta', async () => {
   const relinker = net.calls.find(({ host }) => host === 'mediapolis.rai.it');
   assert.match(relinker.url, /output=62/);
   assert.equal(relinker.headers['user-agent'], videos[0].headers['User-Agent']);
+});
+
+test('RaiPlay: sottotitoli ufficiali, solo dai siti Rai', async () => {
+  const [video] = (await find('raiplay', film())).videos;
+  assert.deepEqual([video.subtitles, video.subtitleFiles], [['ITA'], [{ language: 'ITA', url: 'https://www.raiplay.it/sottotitoli/film.srt' }]]);
+  assert.deepEqual(subtitleFiles(undefined, 'https://www.raiplay.it'), []);
 });
 
 test('RaiPlay: il blocco fuori dall\'Italia è riconosciuto', async () => {
@@ -126,7 +181,7 @@ test('nessuna fonte contatta server diversi dai propri', async () => {
     for (const query of [film(), film('999'), episode('1396', 1, 1), episode('4242', 2, 1)]) {
       const { net, log } = await find(id, query); // il sito simulato rifiuta gli host sconosciuti
       assert.doesNotMatch(log.join(), /inattesa|interno/);
-      assert.ok(net.calls.length <= 9, `${id} ${query.path}: ${net.calls.length} richieste`);
+      assert.ok(net.calls.length <= 10, `${id} ${query.path}: ${net.calls.length} richieste`);
     }
   }
 });

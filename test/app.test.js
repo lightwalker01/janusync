@@ -121,3 +121,10 @@ test('impostazioni: chiave casuale stabile, file riservato, niente credenziali, 
   assert.equal(await readFile(file, 'utf8'), '{rotto');
   await rm(folder, { recursive: true });
 });
+
+test('sottotitoli in file separati: stesso formato per addon e plugin', async () => {
+  const expected = [{ id: 'janusync-1', lang: 'ita', url: 'https://www.raiplay.it/sottotitoli/film.srt' }];
+  const { streams } = await (await fetch(`${app.base}/stream/movie/tt1375666.json`)).json();
+  assert.deepEqual(streams.filter(({ subtitles }) => subtitles).map(({ subtitles }) => subtitles), [expected]);
+  assert.deepEqual((await (await fetch(`${app.base}/nuvio/raiplay/movie/27205.json`)).json()).streams[0].subtitles, expected);
+});

@@ -1,4 +1,5 @@
 import { details, heading } from './label.js';
+import { subtitleList } from './links.js';
 
 export const addonManifest = ({ version, description }) => ({
   id: 'lightwalker01.janusync', version, name: 'JanuSync', description,
@@ -10,6 +11,7 @@ export const addonStream = (source, video, url) => ({
   name: `JanuSync\n${heading(source, video)}`,
   description: details(video),
   url,
+  ...subtitleList(video),
   behaviorHints: {
     ...(video.headers && { notWebReady: true, proxyHeaders: { request: video.headers } }),
     ...(video.size && { videoSize: video.size }),

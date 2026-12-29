@@ -1,4 +1,4 @@
-import { MasterPlaylist } from '../lib/hls.js';
+import { languageCode, MasterPlaylist } from '../lib/hls.js';
 import { normalize, overlap, slug } from '../lib/text.js';
 import { SourceError } from '../net/client.js';
 
@@ -11,6 +11,14 @@ const MAX_PROGRAMS = 4;
 const MAX_SETS = 6;
 const EPISODES = /episodi|puntate/i;
 const EXTRAS = /clip|extra|highlights|anticipazioni|backstage|speciali?/i;
+
+/** Sottotitoli ufficiali, in file separati dal video. */
+export function subtitleFiles({ subtitlesArray, subtitleList } = {}, site) {
+  const files = [subtitlesArray, subtitleList].find((list) => Array.isArray(list) && list.length) ?? [];
+  return files.filter((file) => file?.url && URL.canParse(file.url, site))
+    .map((file) => ({ language: languageCode({ LANGUAGE: file.language || 'it' }), url: new URL(file.url, site).href }))
+    .filter(({ url }) => /^https:\/\/([\w-]+\.)*rai(play)?\.it\//.test(url));
+}
 
 const similar = (name, info) => Math.max(...[info.name, info.original].map((known) => overlap(normalize(name), normalize(known)))) >= 0.6;
 const matches = (name, info) => [info.name, info.original].some((known) => normalize(known) === normalize(name));
@@ -147,7 +155,9 @@ export class RaiPlay {
     if (!master) throw new SourceError('playlist di RaiPlay non valida');
     const [best] = master.variants;
     const described = master.names('AUDIO').some((name) => /audiodescri/i.test(name));
+    const files = subtitleFiles(video.video, http.site);
     return [{
+      ...(files.length && { subtitleFiles: files, subtitles: [...new Set(files.map(({ language }) => language))] }),
       container: 'hls', url, headers: { 'User-Agent': PLAYER_AGENT }, audio: ['ITA'], note: described ? 'Audiodescrizione' : '',
       quality: best?.quality ?? '', codecs: best?.codecs, bitrate: best?.bandwidth,
     }];
