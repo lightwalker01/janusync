@@ -9,8 +9,9 @@ const LANGUAGES = { it: 'ITA', en: 'ENG' };
 export const qualityOf = (width, height) => (width || height
   ? HEIGHTS.find(([w, h]) => width >= w || height >= h)?.[2] ?? '360p' : '');
 
+/** Lingua di una traccia. "forced-ita", cioè sottotitoli forzati, è italiano. */
 export function languageCode({ LANGUAGE = '', NAME = '' }) {
-  const text = (LANGUAGE || NAME).toLowerCase();
+  const text = (LANGUAGE || NAME).toLowerCase().replace(/^(?:forced|cc|sdh)[-_ ]+/, '');
   return LANGUAGES[text.slice(0, 2)] ?? text.replace(/[^a-z]/g, '').slice(0, 3).toUpperCase();
 }
 
@@ -21,6 +22,14 @@ function attributes(line) {
   const found = {};
   for (const [, name, quoted, plain] of line.matchAll(/([A-Z0-9-]+)=(?:"([^"]*)"|([^,]*))/g)) found[name] = quoted ?? plain;
   return found;
+}
+
+/** Chiave e primo pezzo della playlist di una singola traccia. */
+export function firstParts(text, url) {
+  if (!text.trimStart().startsWith('#EXTM3U')) return {};
+  const key = /#EXT-X-KEY:[^\n]*URI="([^"]+)"/.exec(text)?.[1];
+  const segment = text.split(/\r?\n/).find((line) => line.trim() && !line.startsWith('#'));
+  return { key: key && new URL(key, url).href, segment: segment && new URL(segment.trim(), url).href };
 }
 
 /** Playlist principale HLS: qualità disponibili, tracce audio e sottotitoli. */
@@ -64,6 +73,13 @@ export class MasterPlaylist {
   }
 
   names(type) { return this.#media.filter((track) => track.TYPE === type).map((track) => track.NAME ?? ''); }
+
+  /** Traccia audio separata: quella italiana, se c'è. */
+  audioUrl(variant) {
+    const tracks = this.#media.filter((track) => track.TYPE === 'AUDIO' && track.URI && track['GROUP-ID'] === variant.info.AUDIO);
+    const track = tracks.find((candidate) => languageCode(candidate) === 'ITA') ?? tracks[0];
+    return track && this.#absolute(track.URI);
+  }
 
   /** Playlist con una sola qualità e le sue tracce, con indirizzi completi. */
   only(variant) {

@@ -6,6 +6,7 @@
   "portsAttributes": { "7979": { "label": "JanuSync", "onAutoForward": "silent" } },
   "secrets": {
     "TMDB_API_KEY": { "description": "Chiave TMDB v3, 32 caratteri", "documentationUrl": "https://www.themoviedb.org/settings/api" },
+    "JANUSYNC_PASSWORD": { "description": "Facoltativa: password della pagina di amministrazione. Altrimenti la crea JanuSync" },
     "JANUSYNC_ADS_COOKIE": { "description": "Facoltativo: cookie del proprio accesso ad Altadefinizione" }
   }
 }

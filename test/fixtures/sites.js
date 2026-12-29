@@ -26,6 +26,10 @@ const SHOWS = [
 
 function tmdb({ pathname, searchParams }) {
   const [kind, id, , number] = pathname.replace('/3/', '').split('/');
+  if (kind === 'search') {
+    const match = ({ title, name }) => (title ?? name).toLowerCase().includes(searchParams.get('query').toLowerCase());
+    return json({ results: [{ media_type: 'person', name: 'Attore' }, ...MOVIES.filter(match).map((m) => ({ ...m, media_type: 'movie' })), ...SHOWS.filter(match).map((s) => ({ ...s, media_type: 'tv' }))] });
+  }
   if (kind === 'find') {
     return json({ movie_results: MOVIES.filter((m) => m.imdb_id === id), tv_results: SHOWS.filter((s) => s.external_ids.imdb_id === id) });
   }
@@ -39,7 +43,8 @@ function tmdb({ pathname, searchParams }) {
   return json(data);
 }
 
-function vixsrc({ pathname }) {
+// Come il sito vero: video solo con il Referer giusto, e nessun permesso per gli altri siti.
+function vixsrc({ pathname, search }, { headers }) {
   if (pathname === '/api/movie/637') return missing; // questo titolo risponde solo all'ID IMDb
   if (pathname.startsWith('/api/')) return json({ src: `/embed${pathname}` });
   if (pathname.startsWith('/embed/')) {
@@ -47,11 +52,17 @@ function vixsrc({ pathname }) {
       params: { 'token': 'abc', 'expires': '1999999999', 'asn': '' }, url: 'https://vixsrc.to/playlist${pathname.replace('/embed/api', '')}?b=1',
     }; window.canPlayFHD = true</script>`);
   }
+  if (/^\?(rendition|type)=/.test(search)) {
+    if (headers.referer !== 'https://vixsrc.to/') return { status: 403, headers: {}, text: '' };
+    return m3u8('#EXT-X-KEY:METHOD=AES-128,URI="/storage/enc.key",IV=0x1', '#EXTINF:4,', 'https://sc-u1-01.vix-content.example/0000.ts');
+  }
+  if (pathname === '/storage/enc.key') return page('chiave');
   return m3u8(
     '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="English",LANGUAGE="eng",URI="/playlist/1?type=audio&rendition=eng"',
     '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Italian",LANGUAGE="ita",DEFAULT=YES,URI="/playlist/1?type=audio&rendition=ita"',
     '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="altro",NAME="French",LANGUAGE="fra",URI="/playlist/1?type=audio&rendition=fra"',
     '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Italian",LANGUAGE="ita",URI="/playlist/1?type=subtitle"',
+    '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Italian [Forced]",LANGUAGE="forced-ita",URI="/playlist/1?type=subtitle&f=1"',
     ...variant(1280, 720, 1800000, '/playlist/1?rendition=720p', ',AUDIO="audio",SUBTITLES="subs"'),
     ...variant(1920, 800, 4500000, '/playlist/1?rendition=1080p', ',AUDIO="audio",SUBTITLES="subs"'),
     ...variant(854, 480, 900000, '/playlist/1?rendition=480p', ',AUDIO="audio",SUBTITLES="subs"'),
@@ -130,6 +141,7 @@ export function fakeInternet(overrides = {}) {
       { provider: 'cdn', url: 'https://edge-2.example.com/copia.mp4', quality: '720p', priority: 3 },
       { provider: 'embed', url: 'https://player.example.com/e', priority: 0 },
     ] }),
+    'sc-u1-01.vix-content.example': () => ({ status: 200, headers: { 'content-type': 'video/mp2t' }, text: '' }),
     'edge-1.example.com': () => ({ status: 503, headers: {}, text: '' }),
     'edge-2.example.com': () => ({ status: 206, headers: { 'content-range': 'bytes 0-0/1800000000' }, text: '' }),
     ...overrides,

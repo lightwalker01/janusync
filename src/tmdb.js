@@ -26,6 +26,13 @@ export class Tmdb {
     });
   }
 
+  /** Film e serie che corrispondono a un testo libero. */
+  async search(text) {
+    const found = await this.#get('search/multi', { query: text, language: 'it-IT' });
+    return (found?.results ?? []).filter(({ media_type: type }) => type === 'movie' || type === 'tv').slice(0, 8)
+      .map((item) => ({ type: item.media_type, id: String(item.id), name: item.title || item.name, year: Number.parseInt(item.release_date || item.first_air_date, 10) || null }));
+  }
+
   async #fromImdb(id, isTv) {
     const found = await this.#get(`find/${id}`, { external_source: 'imdb_id' });
     return found?.[isTv ? 'tv_results' : 'movie_results']?.[0]?.id;

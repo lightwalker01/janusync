@@ -1,0 +1,60 @@
+/* Stile "Console scura". */
+@font-face { font-family: "Red Hat Display"; src: url(fonts/display.woff2) format("woff2"); font-weight: 300 900; font-display: swap; }
+@font-face { font-family: "Red Hat Text"; src: url(fonts/text.woff2) format("woff2"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "Red Hat Mono"; src: url(fonts/mono.woff2) format("woff2"); font-weight: 300 700; font-display: swap; }
+
+:root {
+  color-scheme: dark;
+  --bg: #17171c; --surface: #232329; --raised: #2c2c34; --line: #3a3a43; --control: #7d7d8a;
+  --text: #f3f3f6; --muted: #b4b4bf; --accent: #cbb5f7; --accent-strong: #dccdfb;
+  --success: #9fdcbd; --warning: #ffbd85; --danger: #ff8f8f;
+}
+*, ::before { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 15px/1.45 "Red Hat Text", system-ui, sans-serif; }
+h1, h2, h3 { margin: 0; font-family: "Red Hat Display", system-ui, sans-serif; font-weight: 600; }
+h1 { font-size: 26px; line-height: 1.2; }
+h2 { font-size: 20px; line-height: 1.3; }
+h3 { font-size: 17px; line-height: 1.4; }
+p { margin: 0; }
+code { font: 400 13px/1.5 "Red Hat Mono", ui-monospace, monospace; overflow-wrap: anywhere; }
+small { display: block; font-size: 13px; color: var(--muted); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+header, main { max-width: 760px; margin: 0 auto; padding: 16px; }
+header { display: flex; align-items: center; justify-content: space-between; min-height: 76px; }
+main, section, #login-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+main { gap: 40px; padding-bottom: 48px; }
+#login { max-width: 400px; gap: 24px; }
+
+.muted { color: var(--muted); }
+.row { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.grow { flex: 1 1 220px; }
+.field { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+.field input { width: 100%; min-height: 46px; padding: 0 14px; border: 1px solid var(--control); border-radius: 8px; background: var(--surface); color: var(--text); font: 400 16px/1.4 "Red Hat Text", system-ui, sans-serif; }
+.field input[type=number] { width: 110px; }
+.button { min-height: 46px; padding: 0 18px; border: 1px solid var(--control); border-radius: 8px; background: var(--surface); color: var(--text); font: 500 15px/1.3 "Red Hat Text", system-ui, sans-serif; cursor: pointer; }
+.button:hover { background: var(--raised); }
+.primary { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 600; }
+.primary:hover { border-color: var(--accent-strong); background: var(--accent-strong); }
+
+.titles { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.titles button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.titles button:hover, .titles [aria-pressed=true] { background: var(--raised); }
+.titles span { flex: none; color: var(--muted); }
+
+#results, #links { display: grid; gap: 12px; }
+.card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.video { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.video b { font-weight: 500; }
+.details { white-space: pre-line; }
+.checks { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+
+/* Esito: forma, parola e colore, mai solo il colore. */
+.status { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.status::before { content: ""; flex: none; width: 11px; height: 11px; border: 2px solid currentColor; border-radius: 50%; }
+.status.ok { color: var(--success); }
+.status.ok::before { background: currentColor; }
+.status.error { color: var(--danger); }
+.status.error::before { border: 0; border-radius: 0; background: linear-gradient(45deg, #0000 42%, currentColor 42% 58%, #0000 58%), linear-gradient(-45deg, #0000 42%, currentColor 42% 58%, #0000 58%); }

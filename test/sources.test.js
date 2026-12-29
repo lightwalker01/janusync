@@ -95,6 +95,11 @@ test('RaiPlay: film alla qualità più alta', async () => {
   assert.equal(relinker.headers['user-agent'], videos[0].headers['User-Agent']);
 });
 
+test('RaiPlay: il blocco fuori dall\'Italia è riconosciuto', async () => {
+  const blocked = () => json({ video: ['https://mediapolis.rai.it/video_no_available.mp4'] });
+  assert.match((await find('raiplay', film(), { sites: { 'mediapolis.rai.it': blocked } })).log[0], /non disponibile da questo paese/);
+});
+
 test('RaiPlay: episodio per numero, titolo, data e ordine; mai quelli protetti', async () => {
   const cases = [[1, 2, 's1e2'], [2, 1, 's2e1'], [2, 2, 's2e2'], [3, 1, 's3e1'], [3, 2, null], [1, 9, null]];
   for (const [season, number, expected] of cases) {

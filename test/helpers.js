@@ -1,3 +1,4 @@
+import { App } from '../src/app.js';
 import { Config } from '../src/config.js';
 import { Query } from '../src/query.js';
 import { Search } from '../src/search.js';
@@ -19,3 +20,12 @@ export function setup({ sites, env = ENV, saved = {}, sources = SOURCES, ...opti
   const search = new Search({ sources, config, tmdb, transport: net, log: (line) => log.push(line), ...options });
   return { net, config, tmdb, search, log };
 }
+
+/** JanuSync completo, in ascolto su una porta libera. */
+export const open = async (options, more) => {
+  const context = setup(options);
+  const { server } = new App({ ...context, ...more });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const root = `http://127.0.0.1:${server.address().port}`;
+  return { ...context, root, base: `${root}/${KEY}`, close: () => { server.close(); server.closeAllConnections(); } };
+};

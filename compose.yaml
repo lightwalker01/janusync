@@ -8,6 +8,8 @@ services:
       - "7979:7979"
     environment:
       TMDB_API_KEY: ${TMDB_API_KEY:-}
+      # Password della pagina di amministrazione. Senza, la crea JanuSync: si legge con "node src/index.js links".
+      JANUSYNC_PASSWORD: ${JANUSYNC_PASSWORD:-}
       # Cookie del proprio accesso ad Altadefinizione. Senza, la fonte resta spenta.
       JANUSYNC_ADS_COOKIE: ${JANUSYNC_ADS_COOKIE:-}
       # Indirizzo pubblico, se JanuSync sta dietro un proxy o in HTTPS.

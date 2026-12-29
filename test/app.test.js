@@ -5,18 +5,10 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
-import { App } from '../src/app.js';
 import { Config } from '../src/config.js';
 import { SOURCES } from '../src/sources/index.js';
-import { ENV, KEY, setup } from './helpers.js';
+import { ENV, KEY, open } from './helpers.js';
 
-const open = async (options, more) => {
-  const context = setup(options);
-  const { server } = new App({ ...context, ...more });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const root = `http://127.0.0.1:${server.address().port}`;
-  return { ...context, root, base: `${root}/${KEY}`, close: () => { server.close(); server.closeAllConnections(); } };
-};
 const read = async (url) => (await fetch(url)).json();
 
 let app;
@@ -24,7 +16,7 @@ before(async () => { app = await open(); });
 after(() => app.close());
 
 test('senza la chiave giusta non risponde nulla', async () => {
-  for (const url of ['/', '/manifest.json', '/sbagliata/manifest.json', '/sbagliata/stream/movie/tt1375666.json', '/%E0%A4%A/x', `/${KEY}`, `/${KEY}/altro`, `/${KEY}/nuvio`]) {
+  for (const url of ['/manifest.json', '/sbagliata/manifest.json', '/sbagliata/stream/movie/tt1375666.json', '/%E0%A4%A/x', `/${KEY}`, `/${KEY}/altro`, `/${KEY}/nuvio`]) {
     assert.equal((await fetch(app.root + url)).status, 404, url);
   }
   assert.equal((await fetch(`${app.base}/manifest.json`, { method: 'POST' })).status, 405);
@@ -118,7 +110,11 @@ test('impostazioni: chiave casuale stabile, file riservato, niente credenziali, 
   assert.match(value, /^[0-9a-f]{40}$/);
   assert.equal((await stat(file)).mode & 0o777, 0o600);
   assert.doesNotMatch(await readFile(file, 'utf8'), /sid=|0123456789abcdef/);
+  const { password } = await Config.load(folder, SOURCES, {});
+  assert.match(password, /^\w{4}-\w{4}-\w{4}$/);
+  assert.equal((await Config.load(folder, SOURCES, { JANUSYNC_PASSWORD: 'scelta' })).password, 'scelta');
   const again = await Config.load(folder, SOURCES, {});
+  assert.equal(again.password, password, 'quella scelta non sostituisce quella salvata');
   assert.ok(again.hasKey(value) && !again.hasKey('altro') && !again.hasKey(undefined));
   await writeFile(file, '{rotto');
   await assert.rejects(Config.load(folder, SOURCES, {}), /non è leggibile/);

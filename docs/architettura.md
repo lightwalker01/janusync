@@ -18,18 +18,20 @@ flowchart LR
 | --- | --- |
 | `src/index.js` | Avvio, arresto, comando `links` |
 | `src/app.js` | Indirizzi HTTP e controllo della chiave |
+| `src/admin.js`, `src/web/` | Pagina di amministrazione: accesso, link, prova di un titolo |
 | `src/config.js` | Impostazioni in `config.json` |
 | `src/query.js` | Titolo richiesto: tipo, ID, stagione, episodio |
 | `src/search.js` | Fonti in parallelo, tempi massimi, risultati condivisi, registro |
+| `src/probe.js` | Apre un video come farebbero i diversi player |
 | `src/tmdb.js` | Dati del titolo, letti una volta per tutte le fonti |
 | `src/sources/` | Una classe per fonte |
 | `src/net/` | Indirizzi pubblici, connessioni, host ammessi |
 | `src/lib/` | Memoria a tempo, playlist HLS, testo |
-| `src/formats/` | Risposte per addon e plugin, etichette |
+| `src/formats/` | Risposte per addon e plugin, link, etichette |
 
 ## Indirizzi
 
-Tutti iniziano con `/<chiave>`, tranne `/health`.
+Quelli per le app iniziano con `/<chiave>`:
 
 | Indirizzo | Risposta |
 | --- | --- |
@@ -38,9 +40,18 @@ Tutti iniziano con `/<chiave>`, tranne `/health`.
 | `/nuvio/<fonte>/movie/<id>.json`, `/nuvio/<fonte>/tv/<id>/<s>/<e>.json` | Risultati di una fonte per il plugin |
 | `/play/<fonte>/…/<qualità>.m3u8` | Playlist con una sola qualità |
 
+Gli altri sono `/health` e la pagina di amministrazione: `/`, `/web/…` e `/api/…`.
+
 L'addon risponde entro 12 secondi con le fonti pronte; quelle in ritardo finiscono comunque e servono la richiesta successiva. Nel plugin ogni fonte risponde per conto proprio, entro 20 secondi.
 
 Le playlist non vengono conservate: `/play` ripete la ricerca, o usa quella dell'ultimo minuto. Così il link resta valido anche dopo un riavvio.
+
+## Pagina di amministrazione
+
+HTML, CSS e JavaScript senza librerie, letti in memoria all'avvio. Caratteri Red Hat inclusi (licenza in `src/web/fonts/OFL.txt`): la pagina non contatta altri siti.
+
+- **Accesso:** password propria, distinta dalle chiavi dei link. Sessione di 12 ore in un cookie `HttpOnly` e `SameSite=Strict`; dopo 10 errori si attende fino a 10 minuti. Le risposte della pagina non sono leggibili da altri siti.
+- **Prova titolo:** per ogni video apre playlist, chiave e primo pezzo di video e audio, in tre modi: con le intestazioni della fonte (Nuvio, app di Stremio), senza (VLC, Safari) e da un altro sito (Stremio Web). La prova parte dal server: un link valido solo per il suo IP risulta aperto anche se su un altro dispositivo non lo è.
 
 ## Aggiungere una fonte
 
@@ -70,7 +81,7 @@ export class Esempio {
 - Solo HTTPS verso indirizzi pubblici. Il controllo avviene sull'indirizzo a cui ci si collega davvero, quindi un nome non può portare nella rete locale.
 - Una fonte legge pagine solo dal proprio sito e dagli host dichiarati, anche dopo un rimando. I link dei video, su host sempre diversi, si aprono solo in lettura e senza cookie.
 - Il codice delle fonti è parte del progetto: nessun file scaricato o eseguito al volo, neanche i player compressi.
-- Nel registro non finiscono chiavi, cookie o link.
+- Nel registro non finiscono password, chiavi, cookie o link.
 
 ## Memoria e prestazioni
 
@@ -78,6 +89,7 @@ export class Esempio {
 | --- | --- | --- |
 | Risultati delle ricerche | 60 secondi | 100 |
 | Titoli TMDB | 6 ore | 200 |
+| Accessi alla pagina | 12 ore | 20 |
 | Connessioni inattive | 10 secondi | 4 per host |
 
 Una risposta non può superare 2 MB. `test/memory.test.js` esegue 3500 ricerche e fallisce se la memoria cresce di oltre 2 MB.

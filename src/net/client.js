@@ -63,10 +63,10 @@ export class SourceClient {
       try {
         response = await this.#transport.send({ url, method, headers: sent, body, headOnly, signal: this.#signal });
       } catch (error) {
-        throw new SourceError(`${host}: ${error.code || error.message}`);
+        throw new SourceError(`${host}: ${error.code === 'ABORT_ERR' ? 'tempo scaduto' : error.code || error.message}`);
       }
       const { status, headers: { location } } = response;
-      if (status < 300 || status >= 400 || !location) return { ...response, host };
+      if (status < 300 || status >= 400 || !location) return { ...response, host, url: url.href };
       url = new URL(location, url);
       if (url.hostname !== host) delete sent.cookie;
       if (status !== 307 && status !== 308) { method = 'GET'; body = undefined; delete sent['content-type']; }

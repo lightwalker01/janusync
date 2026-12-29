@@ -1,0 +1,122 @@
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { details, heading } from './formats/label.js';
+import { installLinks, videoLink } from './formats/links.js';
+import { TtlCache } from './lib/cache.js';
+import { SourceError } from './net/client.js';
+import { Query } from './query.js';
+
+const HOUR = 3_600_000;
+const MAX_BODY = 1024;
+const MAX_FAILURES = 10;
+const FAILURES_WINDOW = 10 * 60_000;
+const COOKIE = 'janusync';
+const PAGE_HEADERS = {
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'Cache-Control': 'no-cache',
+};
+
+// I file della pagina sono pochi e piccoli: si leggono una volta all'avvio.
+const file = (name, type) => ({ status: 200, type, body: readFileSync(new URL(`web/${name}`, import.meta.url)), headers: PAGE_HEADERS });
+const font = (name) => ({ ...file(`fonts/${name}.woff2`, 'font/woff2'), headers: { 'Cache-Control': 'max-age=604800' } });
+const FILES = new Map([
+  ['/', file('index.html', 'text/html; charset=utf-8')],
+  ['/web/page.js', file('page.js', 'text/javascript; charset=utf-8')],
+  ['/web/style.css', file('style.css', 'text/css; charset=utf-8')],
+  ['/web/logo.svg', file('logo.svg', 'image/svg+xml')],
+  ['/web/icon.svg', file('icon.svg', 'image/svg+xml')],
+  ...['display', 'text', 'mono'].map((name) => [`/web/fonts/${name}.woff2`, font(name)]),
+]);
+
+const json = (data, status = 200, headers = {}) => ({ status, type: 'application/json; charset=utf-8', body: JSON.stringify(data), headers });
+
+/** Pagina di amministrazione: accesso con password, link di installazione e prova di un titolo. */
+export class Admin {
+  #config;
+  #search;
+  #tmdb;
+  #sessions = new TtlCache({ ttl: 12 * HOUR, max: 20 });
+  #failures = { count: 0, until: 0 };
+
+  constructor({ config, search, tmdb }) {
+    this.#config = config;
+    this.#search = search;
+    this.#tmdb = tmdb;
+  }
+
+  /** @returns {Promise<object|null>} null se l'indirizzo non riguarda la pagina */
+  async answer(request, path, origin) {
+    const { method, headers, url } = request;
+    if (FILES.has(path)) return method === 'GET' || method === 'HEAD' ? FILES.get(path) : json({ error: 'metodo non ammesso' }, 405);
+    if (!path.startsWith('/api/')) return null;
+    if (path === '/api/login') return method === 'POST' ? this.#login(request, origin) : json({ error: 'metodo non ammesso' }, 405);
+    if (!this.#sessions.get(Admin.#token(headers))) return json({ error: 'accesso richiesto' }, 401);
+    if (path === '/api/logout' && method === 'POST') return this.#logout(headers);
+    if (method !== 'GET') return json({ error: 'metodo non ammesso' }, 405);
+
+    const base = `${origin}/${this.#config.keys[0].value}`;
+    if (path === '/api/state') return json({ sources: this.#search.active().map(({ id, name }) => ({ id, name })), links: installLinks(base) });
+    if (path === '/api/titles') return this.#titles(new URL(url, 'http://x').searchParams.get('q')?.trim());
+    if (path.startsWith('/api/test/')) return this.#test(path.split('/').slice(3), base);
+    return json({ error: 'non trovato' }, 404);
+  }
+
+  static #token({ cookie = '' }) { return new RegExp(`(?:^|; )${COOKIE}=([0-9a-f]{64})(?:;|$)`).exec(cookie)?.[1]; }
+
+  async #login(request, origin) {
+    const now = Date.now();
+    if (this.#failures.until < now) this.#failures = { count: 0, until: now + FAILURES_WINDOW };
+    if (this.#failures.count >= MAX_FAILURES) return json({ error: 'Troppi tentativi. Riprova fra 10 minuti.' }, 429);
+    // Un modulo di un altro sito non può inviare JSON.
+    if (!request.headers['content-type']?.startsWith('application/json')) return json({ error: 'richiesta non valida' }, 400);
+    const password = await Admin.#password(request);
+    if (!this.#config.hasPassword(password)) {
+      this.#failures.count++;
+      return json({ error: 'Password sbagliata.' }, 401);
+    }
+    this.#failures.count = 0;
+    const token = randomBytes(32).toString('hex');
+    this.#sessions.set(token, true);
+    const secure = origin.startsWith('https:') ? '; Secure' : '';
+    return json({ ok: true }, 200, { 'Set-Cookie': `${COOKIE}=${token}; Path=/; Max-Age=${(12 * HOUR) / 1000}; HttpOnly; SameSite=Strict${secure}` });
+  }
+
+  static async #password(request) {
+    let body = '';
+    for await (const chunk of request) {
+      body += chunk;
+      if (body.length > MAX_BODY) return undefined;
+    }
+    try {
+      return JSON.parse(body).password;
+    } catch {
+      return undefined;
+    }
+  }
+
+  #logout(headers) {
+    this.#sessions.delete(Admin.#token(headers));
+    return json({ ok: true }, 200, { 'Set-Cookie': `${COOKIE}=; Path=/; Max-Age=0` });
+  }
+
+  async #titles(text) {
+    if (!text) return json({ titles: [] });
+    try {
+      return json({ titles: await this.#tmdb.search(text.slice(0, 100)) });
+    } catch (error) {
+      if (error instanceof SourceError) return json({ error: error.message }, 502);
+      throw error;
+    }
+  }
+
+  async #test([id, ...parts], base) {
+    const query = Query.create(...parts);
+    const source = this.#search.active().find((candidate) => candidate.id === id);
+    if (!query || !source) return json({ error: 'richiesta non valida' }, 400);
+    const { ms, error, videos } = await this.#search.test(id, query);
+    return json({
+      ms, error,
+      videos: videos.map(({ video, checks }) => ({ name: heading(source, video), details: details(video), url: videoLink(base, source, query, video), checks })),
+    });
+  }
+}

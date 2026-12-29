@@ -1,13 +1,17 @@
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const newKey = (name) => ({ id: randomBytes(4).toString('hex'), name, value: randomBytes(20).toString('hex') });
+// Password facile da leggere e da scrivere sul telefono: niente i, l, o, 0 e 1.
+const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
+const newPassword = () => Array.from({ length: 12 }, () => LETTERS[randomInt(LETTERS.length)]).join('').replace(/(.{4})(?=.)/g, '$1-');
 const digest = (text) => createHash('sha256').update(String(text)).digest();
 
 /** Impostazioni salvate in <cartella dati>/config.json. Le credenziali passate come variabili d'ambiente non vengono salvate. */
 export class Config {
   #file;
+  #password;
 
   static async load(folder, sources, env = process.env) {
     const file = path.join(folder, 'config.json');
@@ -20,14 +24,16 @@ export class Config {
       if (error.code !== 'ENOENT') throw new Error(`${file} non è leggibile: ${error.message}`);
     }
     const config = new Config(file, saved ?? {}, sources, env);
-    if (!saved) await config.save();
+    if (!saved?.password) await config.save();
     return config;
   }
 
-  constructor(file, { keys = [newKey('Predefinita')], sources: saved = [], showOriginal = true }, sources, env) {
+  constructor(file, { keys = [newKey('Predefinita')], sources: saved = [], showOriginal = true, password = newPassword() }, sources, env) {
     this.#file = file;
     this.keys = keys;
     this.showOriginal = showOriginal;
+    this.#password = password;
+    this.password = env.JANUSYNC_PASSWORD || password;
     this.tmdbKey = env.TMDB_API_KEY ?? '';
     this.cookies = { altadefinizione: env.JANUSYNC_ADS_COOKIE ?? '' };
     // Ordine scelto dall'utente; le fonti nuove si aggiungono in fondo.
@@ -40,9 +46,11 @@ export class Config {
   async save() {
     const { keys, sources, showOriginal } = this;
     const temporary = `${this.#file}.${randomBytes(4).toString('hex')}.tmp`;
-    await writeFile(temporary, `${JSON.stringify({ version: 1, keys, sources, showOriginal }, null, 2)}\n`, { mode: 0o600 });
+    await writeFile(temporary, `${JSON.stringify({ version: 1, password: this.#password, keys, sources, showOriginal }, null, 2)}\n`, { mode: 0o600 });
     await rename(temporary, this.#file);
   }
+
+  hasPassword(value) { return timingSafeEqual(digest(value), digest(this.password)); }
 
   hasKey(value) {
     const wanted = digest(value);

@@ -21,7 +21,7 @@ JanuSync è un server personale che cerca film e serie TV su più fonti e restit
 
 In Nuvio installane **una sola**, altrimenti i risultati si duplicano.
 
-> **Stato: fase 1, in sviluppo.** Mancano ancora la pagina di amministrazione e GanDual, il modulo che unisce video e audio di fonti diverse tramite EasyProxy.
+> **Stato: fase 1, in sviluppo.** Mancano ancora le impostazioni nella pagina di amministrazione e GanDual, il modulo che unisce video e audio di fonti diverse tramite EasyProxy.
 
 ## Avvio
 
@@ -32,7 +32,7 @@ TMDB_API_KEY=la-tua-chiave docker compose up -d --build
 docker compose exec janusync node src/index.js links http://indirizzo-del-server:7979
 ```
 
-L'ultimo comando stampa i link da incollare in Nuvio o Stremio. **Contengono una chiave personale: non condividerli.** Stremio accetta solo indirizzi HTTPS, tranne `127.0.0.1`.
+L'ultimo comando stampa indirizzo e password della pagina di amministrazione, dove si copiano i link per Nuvio e Stremio e si prova un titolo su tutte le fonti. **I link contengono una chiave personale: non condividerli.** Stremio accetta solo indirizzi HTTPS, tranne `127.0.0.1`.
 
 Senza Docker basta Node 22 o successivo: `TMDB_API_KEY=... npm start`, poi `npm run links`.
 
@@ -40,14 +40,15 @@ Senza Docker basta Node 22 o successivo: `TMDB_API_KEY=... npm start`, poi `npm 
 | --- | --- |
 | `TMDB_API_KEY` | Riconoscere i titoli. Senza, risponde solo VixSrc |
 | `JANUSYNC_ADS_COOKIE` | Il cookie del proprio accesso ad Altadefinizione. Senza, la fonte resta spenta |
+| `JANUSYNC_PASSWORD` | Password della pagina di amministrazione. Senza, la crea JanuSync |
 | `JANUSYNC_URL` | Indirizzo pubblico, se il server sta dietro un proxy o in HTTPS |
 | `JANUSYNC_PORT`, `JANUSYNC_DATA` | Porta (7979) e cartella dei dati |
 
 ## Prova in Codespaces
 
 1. Dalla pagina del repository: **Code → Codespaces → New with options**, scegli il ramo e inserisci `TMDB_API_KEY` quando viene chiesta.
-2. Nel terminale: `bash .devcontainer/avvia.sh`. Esegue i test, stampa i link e avvia il server, che resta attivo finché non premi Ctrl+C. Qui gira senza Docker: l'immagine la prova già la verifica automatica.
-3. Nella scheda **Porte** rendi pubblica la 7979, poi installa il link. Per copiarlo dal telefono, `bash .devcontainer/link.sh` in un secondo terminale lo apre in una scheda del browser (`link.sh addon` per Stremio). L'esito di ogni fonte compare nel terminale.
+2. Nel terminale: `bash .devcontainer/avvia.sh`. Esegue i test, stampa la password e avvia il server. Qui gira senza Docker: l'immagine la prova già la verifica automatica.
+3. Nella scheda **Porte** rendi pubblica la 7979 e apri il suo indirizzo: è la pagina di amministrazione, con i link da copiare e la prova dei titoli.
 4. Alla fine elimina il codespace: contiene la tua chiave e consuma ore gratuite.
 
 ## Sviluppo

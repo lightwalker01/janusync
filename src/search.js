@@ -1,6 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import { TtlCache } from './lib/cache.js';
 import { SourceClient, SourceError } from './net/client.js';
+import { probe } from './probe.js';
 
 const REUSE = { ttl: 60_000, max: 100 };
 
@@ -31,13 +32,26 @@ export class Search {
 
   /** @returns {Promise<object[]>} i video della fonte; un elenco vuoto anche se la ricerca non riesce */
   async one(id, query) {
-    const source = this.active().find((candidate) => candidate.id === id);
-    if (!source) return [];
     try {
-      return await this.#recent.share(`${id}/${query.path}`, () => this.#run(source, query));
+      return await this.#find(id, query);
     } catch {
       return [];
     }
+  }
+
+  /** Come `one`, ma racconta cosa è successo e prova ad aprire ogni video. */
+  async test(id, query) {
+    const started = performance.now();
+    let videos = [];
+    let error;
+    try {
+      videos = await this.#find(id, query);
+    } catch (failure) {
+      error = failure.message;
+    }
+    const ms = Math.round(performance.now() - started);
+    const { http } = this.#client(this.#sources.get(id));
+    return { ms, error, videos: await Promise.all(videos.map(async (video) => ({ video, checks: await probe(video, http) }))) };
   }
 
   /** Interroga tutte le fonti insieme e alla scadenza restituisce quelle pronte. Le altre finiscono per la richiesta dopo. */
@@ -51,21 +65,31 @@ export class Search {
     return active.filter(({ id }) => ready.has(id)).map((source) => ({ source, videos: ready.get(source.id) }));
   }
 
+  async #find(id, query) {
+    const source = this.active().find((candidate) => candidate.id === id);
+    return source ? this.#recent.share(`${id}/${query.path}`, () => this.#run(source, query)) : [];
+  }
+
+  #client({ id, site, hosts }) {
+    const signal = AbortSignal.timeout(this.#timeout);
+    const chosen = this.#config.sources.find((entry) => entry.id === id).site || site;
+    return { signal, http: new SourceClient({ site: chosen, hosts, transport: this.#transport, signal }) };
+  }
+
+  /** @throws {SourceError} con un messaggio leggibile */
   async #run(source, query) {
     const started = performance.now();
     const report = (outcome) => this.#log(`${source.name} ${query.path}: ${outcome} (${Math.round(performance.now() - started)} ms)`);
-    const signal = AbortSignal.timeout(this.#timeout);
-    const site = this.#config.sources.find(({ id }) => id === source.id).site || source.site;
-    const http = new SourceClient({ site, hosts: source.hosts, transport: this.#transport, signal });
+    const { signal, http } = this.#client(source);
     try {
       const videos = await source.find(query, { http, title: () => this.#tmdb.title(query), cookie: this.#config.cookies[source.id] });
       report(videos.length ? `${videos.length} video` : 'non trovato');
       return videos;
     } catch (error) {
-      // Gli altri errori sono difetti nostri: serve sapere dove.
-      if (signal.aborted) report('tempo scaduto');
-      else report(error instanceof SourceError ? error.message : `errore interno, ${error.stack}`);
-      throw error;
+      const known = signal.aborted ? 'tempo scaduto' : error instanceof SourceError && error.message;
+      // Gli altri errori sono difetti nostri: nel registro serve sapere dove.
+      report(known || `errore interno, ${error.stack}`);
+      throw new SourceError(known || 'errore interno, i dettagli sono nel registro');
     }
   }
 }

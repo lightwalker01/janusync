@@ -1,35 +1,38 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
+import { Admin } from './admin.js';
 import { addonManifest, addonStream } from './formats/addon.js';
 import { isOriginal } from './formats/label.js';
+import { videoLink } from './formats/links.js';
 import { pluginCode, pluginManifest, pluginStream } from './formats/nuvio.js';
 import { Query } from './query.js';
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 export const ABOUT = { version, description: 'Film e serie TV alla massima qualità, con audio italiano.' };
 
-const HEADERS = {
-  'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Cache-Control': 'no-store',
-  'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
-};
+const HEADERS = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' };
+// Solo per addon e plugin: le app li leggono da altri siti. La pagina di amministrazione no.
+const OPEN = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
 const HOST = /^(?:[\w.-]+|\[[\da-f:]+\])(?::\d{1,5})?$/i;
 
-const json = (data, status = 200) => ({ status, type: 'application/json; charset=utf-8', body: JSON.stringify(data) });
-const text = (body, type) => ({ status: 200, type, body });
+const json = (data, status = 200) => ({ status, type: 'application/json; charset=utf-8', body: JSON.stringify(data), headers: OPEN });
+const text = (body, type) => ({ status: 200, type, body, headers: OPEN });
 const NOT_FOUND = json({ error: 'non trovato' }, 404);
 
-/** Risponde ad addon e plugin. Ogni indirizzo, tranne /health, inizia con una chiave personale. */
+/** Risponde ad addon e plugin, con indirizzi che iniziano con una chiave personale. Il resto passa alla pagina di amministrazione. */
 export class App {
   #config;
   #search;
   #publicUrl;
   #deadline;
+  #admin;
 
-  constructor({ config, search, publicUrl = '', deadline = 12_000 }) {
+  constructor({ config, search, tmdb, publicUrl = '', deadline = 12_000 }) {
     this.#config = config;
     this.#search = search;
     this.#publicUrl = publicUrl.replace(/\/+$/, '');
     this.#deadline = deadline;
+    this.#admin = new Admin({ config, search, tmdb });
     this.server = http.createServer((request, response) => this.#handle(request, response));
   }
 
@@ -41,20 +44,24 @@ export class App {
       console.error('Errore interno:', error.stack);
       answer = json({ error: 'errore interno' }, 500);
     }
-    response.writeHead(answer.status, { ...HEADERS, 'Content-Type': answer.type, 'Content-Length': Buffer.byteLength(answer.body) });
+    response.writeHead(answer.status, { ...HEADERS, ...answer.headers, 'Content-Type': answer.type, 'Content-Length': Buffer.byteLength(answer.body) });
     response.end(request.method === 'HEAD' ? undefined : answer.body);
   }
 
-  async #answer({ method, url, headers }) {
+  async #answer(request) {
+    const { method, url, headers } = request;
+    const path = url.split('?', 1)[0];
+    const origin = this.#publicUrl || (HOST.test(headers.host) && `http://${headers.host}`);
+    if (!origin) return json({ error: 'intestazione Host non valida' }, 400);
+    const page = await this.#admin.answer(request, path, origin);
+    if (page) return page;
+
     if (method === 'OPTIONS') return json({});
     if (method !== 'GET' && method !== 'HEAD') return json({ error: 'metodo non ammesso' }, 405);
-    const path = url.split('?', 1)[0];
     if (path === '/health') return json({ ok: true, version });
 
     const [key, area, ...rest] = App.#segments(path);
     if (!key || !this.#config.hasKey(key)) return NOT_FOUND;
-    const origin = this.#publicUrl || (HOST.test(headers.host) && `http://${headers.host}`);
-    if (!origin) return json({ error: 'intestazione Host non valida' }, 400);
     const base = `${origin}/${key}`;
 
     if (area === 'manifest.json' && !rest.length) return json(addonManifest(ABOUT));
@@ -100,6 +107,6 @@ export class App {
 
   #list(format, source, videos, query, base) {
     return videos.filter((video) => this.#config.showOriginal || !isOriginal(video))
-      .map((video) => format(source, video, video.url ?? `${base}/play/${source.id}/${query.path}/${video.quality}.m3u8`));
+      .map((video) => format(source, video, videoLink(base, source, query, video)));
   }
 }

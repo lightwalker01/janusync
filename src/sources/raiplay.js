@@ -4,6 +4,8 @@ import { SourceError } from '../net/client.js';
 
 // Con un browser il servizio dei link nasconde le qualità più alte.
 const PLAYER_AGENT = 'okhttp/4.12.0';
+// Filmato che Rai manda al posto del video fuori dall'Italia.
+const GEO_BLOCK = /\/video_no_available\./;
 const SEARCH = { templateIn: '6470a982e4e0301afe1f81f1', templateOut: '6516ac5d40da6c377b151642' };
 const MAX_PROGRAMS = 4;
 const MAX_SETS = 6;
@@ -139,7 +141,9 @@ export class RaiPlay {
     address.searchParams.set('output', '62');
     const url = (await http.json(address, { headers: { 'user-agent': PLAYER_AGENT } }))?.video?.[0];
     if (!url) return [];
-    const master = MasterPlaylist.parse((await http.media(url, { headers: { 'user-agent': PLAYER_AGENT } }))?.text, url);
+    const answer = GEO_BLOCK.test(url) ? { url } : await http.media(url, { headers: { 'user-agent': PLAYER_AGENT } });
+    if (GEO_BLOCK.test(answer?.url)) throw new SourceError('RaiPlay: video non disponibile da questo paese');
+    const master = MasterPlaylist.parse(answer?.text, url);
     if (!master) throw new SourceError('playlist di RaiPlay non valida');
     const [best] = master.variants;
     const described = master.names('AUDIO').some((name) => /audiodescri/i.test(name));
