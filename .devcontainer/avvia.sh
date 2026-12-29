@@ -6,6 +6,11 @@ cd "$(dirname "$0")/.."
 export JANUSYNC_URL="https://${CODESPACE_NAME}-7979.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}"
 
 npm test
+
+# Docker parte insieme al codespace, ma può metterci qualche secondo in più.
+for _ in $(seq 30); do docker info >/dev/null 2>&1 && break; sleep 1; done
+docker info >/dev/null 2>&1 || { tail -n 20 /tmp/dockerd.log; echo 'Docker non parte.'; exit 1; }
+
 docker compose up --detach --build --wait
 echo -e "\nImmagine su disco: $(docker run --rm --user root janusync du -sxm / | cut -f1) MB"
 docker stats --no-stream --format 'Memoria: {{.MemUsage}}' janusync
