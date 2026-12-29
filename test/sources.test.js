@@ -4,7 +4,7 @@ import { MasterPlaylist } from '../src/lib/hls.js';
 import { linkByPosition, parsePlayers, score } from '../src/sources/guardoserie.js';
 import { pickEpisode, seasonSets, subtitleFiles, yearsOf } from '../src/sources/raiplay.js';
 import { signedPlaylist, vixEpisode } from '../src/sources/vixcloud.js';
-import { json, limitedVixsrc, missing, page } from './fixtures/sites.js';
+import { json, limitedVixsrc, missing, page, streamingcommunity } from './fixtures/sites.js';
 import { episode, film, setup } from './helpers.js';
 
 const find = async (id, query, options) => {
@@ -40,8 +40,8 @@ test('VixSrc: se nega il 1080p lo chiede passando da StreamingCommunity', async 
   for (const query of [film(), episode('1396', 1, 2)]) {
     const { videos, net } = await find('vixsrc', query, { sites: limited });
     assert.deepEqual(videos.map(({ quality, audio }) => [quality, audio]), [['1080p', ['ITA']], ['720p', ['ITA']]]);
-    assert.equal(videos[0].headers.Referer, 'https://vixcloud.co/');
-    assert.match(videos[0].playlist, /https:\/\/vixcloud\.co\/playlist\/1\?rendition=1080p/);
+    assert.equal(videos[0].headers.Referer, 'https://vixcloud.cc/');
+    assert.match(videos[0].playlist, /https:\/\/vixcloud\.cc\/playlist\/1\?rendition=1080p/);
     assert.ok(communityCalls(net).length <= 5);
   }
   assert.equal(communityCalls((await find('vixsrc', film())).net).length, 0, 'se il 1080p c\'è già non serve');
@@ -50,7 +50,7 @@ test('VixSrc: se nega il 1080p lo chiede passando da StreamingCommunity', async 
 test('VixSrc: se l\'altra strada non riesce restano i suoi video', async () => {
   const refuse = () => ({ status: 403, headers: {}, text: '' });
   const cases = [
-    [film('603')], [episode('1396', 1, 1), { 'vixcloud.co': refuse }], [film(), { 'streamingcommunityz.services': refuse }],
+    [film('603')], [episode('1396', 1, 1), { 'vixcloud.cc': refuse }], [film(), { 'streamingcommunityz.services': refuse }],
     [film(), { 'streamingcommunityz.services': () => page('<h1>nuovo sito</h1>') }],
   ];
   for (const [query, sites] of cases) {
@@ -66,6 +66,8 @@ test('VixSrc: la prova spiega perché manca il 1080p', async () => {
     'Il player dichiara: canPlayFHD = false', 'Qualità senza h=1: 1280x720, 854x480',
     'Qualità con h=1: vixsrc.to: HTTP 403', 'Passando da StreamingCommunity: 1920x1080, 1280x720',
   ]);
+  const strange = setup({ sites: { ...limited, 'streamingcommunityz.services': (url) => (url.pathname.includes('/iframe/') ? page('<iframe src="https://altro.example/e"></iframe>') : streamingcommunity(url)) } });
+  assert.equal((await strange.search.test('vixsrc', film())).notes.at(-1), 'Passando da StreamingCommunity: player non riconosciuto: altro.example');
   assert.equal((await search.test('vixsrc', film('603'))).notes.at(-1), 'Passando da StreamingCommunity: nessun risultato');
   assert.equal((await search.test('vixsrc', film('555'))).notes.at(-1), 'Passando da StreamingCommunity: titolo non trovato fra lamica (senza ID)');
 });

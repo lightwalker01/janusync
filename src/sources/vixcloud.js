@@ -2,11 +2,11 @@ import { decodeEntities, firstMatch, normalize, overlap } from '../lib/text.js';
 import { SourceError } from '../net/client.js';
 
 const COMMUNITY = 'https://streamingcommunityz.services';
-const PLAYER = 'https://vixcloud.co/';
+const PLAYER = /^vixcloud\.[a-z]{2,}$/;
 const MAX_TITLES = 4;
 
-/** Host della strada di StreamingCommunity. Il sito cambia spesso finale, e rimanda da sé a quello nuovo. */
-export const COMMUNITY_HOSTS = [/^streamingcommunity[a-z]*\.[a-z]{2,}$/, new URL(PLAYER).hostname];
+/** Host della strada di StreamingCommunity. Sito e player cambiano spesso finale. */
+export const COMMUNITY_HOSTS = [/^streamingcommunity[a-z]*\.[a-z]{2,}$/, PLAYER];
 
 const LUPIN = ['96677', 'tt2531336'];
 /** VixSrc divide Lupin in quattro stagioni, TMDB in tre. */
@@ -76,12 +76,14 @@ export async function communityPlaylist(query, { http, title }) {
   if (query.isTv && !wanted) throw new SourceError('episodio non trovato');
   const frame = `${COMMUNITY}/it/iframe/${found.id}${wanted ? `?episode_id=${wanted.id}` : ''}`;
   const address = decodeEntities(firstMatch(await http.text(frame) ?? '', /<iframe[^>]*\ssrc="([^"]+)"/));
-  if (!address.startsWith(PLAYER)) throw new SourceError(`player non riconosciuto: ${URL.canParse(address) ? new URL(address).host : 'assente'}`);
+  if (!URL.canParse(address)) throw new SourceError('player assente');
+  const player = new URL(address);
+  if (!PLAYER.test(player.hostname)) throw new SourceError(`player non riconosciuto: ${player.hostname}`);
   const html = await http.text(address, { headers: { referer: frame } });
   if (html === null) throw new SourceError('pagina del player assente');
-  const url = new URL(signedPlaylist(html, PLAYER));
-  const granted = new URL(address).searchParams;
+  const url = new URL(signedPlaylist(html, player.origin));
+  const granted = player.searchParams;
   if (granted.get('canPlayFHD') === '1') url.searchParams.set('h', '1');
   for (const name of ['scz', 'lang']) if (granted.has(name)) url.searchParams.set(name, granted.get(name));
-  return { url: url.href, referer: PLAYER };
+  return { url: url.href, referer: `${player.origin}/` };
 }
