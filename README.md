@@ -47,7 +47,7 @@ Senza Docker basta Node 22 o successivo: `TMDB_API_KEY=... npm start`, poi `npm 
 
 1. Dalla pagina del repository: **Code → Codespaces → New with options**, scegli il ramo e inserisci `TMDB_API_KEY` quando viene chiesta.
 2. Nel terminale: `bash .devcontainer/avvia.sh`. Esegue i test, stampa i link e avvia il server, che resta attivo finché non premi Ctrl+C. Qui gira senza Docker: l'immagine la prova già la verifica automatica.
-3. Nella scheda **Porte** rendi pubblica la 7979, poi installa il link. L'esito di ogni fonte compare nel terminale.
+3. Nella scheda **Porte** rendi pubblica la 7979, poi installa il link. Per copiarlo dal telefono, `bash .devcontainer/link.sh` in un secondo terminale lo apre in una scheda del browser (`link.sh addon` per Stremio). L'esito di ogni fonte compare nel terminale.
 4. Alla fine elimina il codespace: contiene la tua chiave e consuma ore gratuite.
 
 ## Sviluppo

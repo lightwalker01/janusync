@@ -21,3 +21,8 @@ jobs:
           inside curl --fail --silent --retry 30 --retry-delay 1 --retry-all-errors http://localhost:7979/health || failed=1
           sed -E 's/[0-9a-f]{40}/***/g' avvio.log
           [ -z "${failed:-}" ] && grep -q 'https://prova-7979.app.github.dev/' avvio.log
+          for kind in plugin addon; do
+            inside --remote-env BROWSER=echo bash .devcontainer/link.sh $kind | sed -E 's/[0-9a-f]{40}/***/g' | tee -a link.log
+          done
+          grep -qx 'https://prova-7979.app.github.dev/\*\*\*/nuvio/manifest.json' link.log
+          grep -qx 'https://prova-7979.app.github.dev/\*\*\*/manifest.json' link.log
