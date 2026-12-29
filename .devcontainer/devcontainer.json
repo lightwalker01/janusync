@@ -1,7 +1,8 @@
 {
   "name": "JanuSync",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:24",
-  "features": { "ghcr.io/devcontainers/features/docker-in-docker:2": {} },
+  // I pacchetti "moby", predefiniti, non esistono per la Debian di questa immagine.
+  "features": { "ghcr.io/devcontainers/features/docker-in-docker:2": { "moby": false } },
   "hostRequirements": { "cpus": 2 },
   "forwardPorts": [7979],
   "portsAttributes": { "7979": { "label": "JanuSync", "onAutoForward": "silent" } },

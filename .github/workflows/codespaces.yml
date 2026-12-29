@@ -1,0 +1,21 @@
+name: Codespaces
+on:
+  push:
+    branches: [stable, 'fase-*']
+    paths: ['.devcontainer/**', .github/workflows/codespaces.yml]
+  workflow_dispatch:
+permissions: { contents: read }
+
+jobs:
+  ambiente:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Crea lo stesso ambiente di Codespaces
+        run: npx --yes @devcontainers/cli@0 up --workspace-folder .
+      - name: Esegue lo script di avvio
+        run: |
+          set -o pipefail
+          npx --yes @devcontainers/cli@0 exec --workspace-folder . --remote-env CODESPACE_NAME=prova \
+            bash .devcontainer/avvia.sh 2>&1 | sed -E 's/[0-9a-f]{40}/***/g'
