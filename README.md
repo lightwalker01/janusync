@@ -42,14 +42,15 @@ Senza Docker basta Node 22 o successivo: `TMDB_API_KEY=... npm start`, poi `npm 
 | `JANUSYNC_ADS_COOKIE` | Il cookie del proprio accesso ad Altadefinizione. Senza, la fonte resta spenta |
 | `JANUSYNC_PASSWORD` | Password della pagina di amministrazione. Senza, la crea JanuSync |
 | `JANUSYNC_URL` | Indirizzo pubblico, se il server sta dietro un proxy o in HTTPS |
+| `JANUSYNC_EASYPROXY_URL`, `JANUSYNC_EASYPROXY_PASSWORD` | Facoltativi: indirizzo di [EasyProxy](https://github.com/lightwalker01/EasyProxy) raggiungibile dai player, e la sua `API_PASSWORD`. Servono a guardare fuori casa i video di VixSrc, che valgono solo per l'IP del server |
 | `JANUSYNC_PORT`, `JANUSYNC_DATA` | Porta (7979) e cartella dei dati |
 
 ## Prova in Codespaces
 
 1. Dalla pagina del repository: **Code → Codespaces → New with options**, scegli il ramo e inserisci `TMDB_API_KEY` quando viene chiesta.
-2. Nel terminale: `bash .devcontainer/avvia.sh`. Esegue i test, stampa la password e avvia il server. Qui gira senza Docker: l'immagine la prova già la verifica automatica.
-3. Nella scheda **Porte** rendi pubblica la 7979 e apri il suo indirizzo: è la pagina di amministrazione, con i link da copiare e la prova dei titoli.
-4. Alla fine elimina il codespace: contiene la tua chiave e consuma ore gratuite.
+2. Nel terminale: `bash .devcontainer/avvia.sh`. Esegue i test, stampa la password e avvia JanuSync insieme a un EasyProxy temporaneo, con password casuali. Qui gira tutto senza Docker: l'immagine la prova già la verifica automatica.
+3. Nella scheda **Porte** rendi pubbliche la 7979 e la 7860, poi apri l'indirizzo della 7979: è la pagina di amministrazione, con i link da copiare e la prova dei titoli.
+4. Alla fine rimetti private le porte o elimina il codespace: contiene la tua chiave e consuma ore gratuite.
 
 ## Sviluppo
 

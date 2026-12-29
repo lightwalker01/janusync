@@ -32,6 +32,7 @@ export class VixSrc {
   name = 'VixSrc';
   description = 'Film e serie, audio italiano';
   site = 'https://vixsrc.to';
+  ipBound = true;
 
   async find(query, { http, title }) {
     const html = await this.#page(query, { http, title });

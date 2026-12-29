@@ -14,6 +14,9 @@ services:
       JANUSYNC_ADS_COOKIE: ${JANUSYNC_ADS_COOKIE:-}
       # Indirizzo pubblico, se JanuSync sta dietro un proxy o in HTTPS.
       JANUSYNC_URL: ${JANUSYNC_URL:-}
+      # Facoltativi: EasyProxy, per guardare fuori casa i video che valgono solo per l'IP del server.
+      JANUSYNC_EASYPROXY_URL: ${JANUSYNC_EASYPROXY_URL:-}
+      JANUSYNC_EASYPROXY_PASSWORD: ${JANUSYNC_EASYPROXY_PASSWORD:-}
     volumes:
       - janusync-data:/data
     mem_limit: 192m

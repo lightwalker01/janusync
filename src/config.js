@@ -35,6 +35,9 @@ export class Config {
     this.#password = password;
     this.password = env.JANUSYNC_PASSWORD || password;
     this.tmdbKey = env.TMDB_API_KEY ?? '';
+    const { JANUSYNC_EASYPROXY_URL: url, JANUSYNC_EASYPROXY_PASSWORD: secret } = env;
+    if (Boolean(url) !== Boolean(secret)) throw new Error('per usare EasyProxy servono sia JANUSYNC_EASYPROXY_URL sia JANUSYNC_EASYPROXY_PASSWORD');
+    this.easyproxy = url ? { url, password: secret } : null;
     this.cookies = { altadefinizione: env.JANUSYNC_ADS_COOKIE ?? '' };
     // Ordine scelto dall'utente; le fonti nuove si aggiungono in fondo.
     const known = saved.filter(({ id }) => sources.some((source) => source.id === id));

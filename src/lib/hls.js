@@ -32,6 +32,10 @@ export function firstParts(text, url) {
   return { key: key && new URL(key, url).href, segment: segment && new URL(segment.trim(), url).href };
 }
 
+/** Cambia ogni indirizzo di una playlist, nelle righe e negli attributi URI. */
+export const mapUrls = (playlist, change) => playlist.split('\n').map((line) => (line.startsWith('#')
+  ? line.replace(/URI="([^"]+)"/, (_, uri) => `URI="${change(uri)}"`) : line && change(line))).join('\n');
+
 /** La playlist non porta a nessun video. */
 export class PlaylistError extends Error {}
 

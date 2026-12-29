@@ -1,4 +1,5 @@
 import { setTimeout as wait } from 'node:timers/promises';
+import { EasyProxy } from './easyproxy.js';
 import { TtlCache } from './lib/cache.js';
 import { SourceClient, SourceError } from './net/client.js';
 import { probe } from './probe.js';
@@ -12,6 +13,7 @@ export class Search {
   #tmdb;
   #transport;
   #timeout;
+  #easyproxy;
   #log;
   #recent = new TtlCache(REUSE);
 
@@ -22,6 +24,7 @@ export class Search {
     this.#transport = transport;
     this.#timeout = timeout;
     this.#log = log;
+    this.#easyproxy = config.easyproxy && new EasyProxy(config.easyproxy);
   }
 
   /** Fonti accese e con le credenziali che servono, nell'ordine scelto. */
@@ -33,11 +36,15 @@ export class Search {
   /** @returns {Promise<object[]>} i video della fonte; un elenco vuoto anche se la ricerca non riesce */
   async one(id, query) {
     try {
-      return await this.#find(id, query);
+      const videos = await this.#find(id, query);
+      return videos.map((video) => this.#reachable(id, video));
     } catch {
       return [];
     }
   }
+
+  /** I link legati all'IP di questo server passano da EasyProxy, se è configurato. */
+  #reachable(id, video) { return this.#easyproxy && this.#sources.get(id).ipBound ? this.#easyproxy.relay(video) : video; }
 
   /** Come `one`, ma racconta cosa è successo, prova ad aprire ogni video e riporta le note della fonte. */
   async test(id, query) {
@@ -54,7 +61,7 @@ export class Search {
     const { http } = this.#client(source);
     const [notes, tested] = await Promise.all([
       videos.length ? this.#notes(source, query) : [],
-      Promise.all(videos.map(async (video) => ({ video, checks: await probe(video, http) }))),
+      Promise.all(videos.map(async (video) => ({ video: this.#reachable(id, video), checks: await probe(video, http) }))),
     ]);
     return { ms, error, notes, videos: tested };
   }
