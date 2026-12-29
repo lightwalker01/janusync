@@ -1,0 +1,28 @@
+services:
+  janusync:
+    build: .
+    image: janusync
+    container_name: janusync
+    restart: unless-stopped
+    ports:
+      - "7979:7979"
+    environment:
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      # Password della pagina di amministrazione. Senza, la crea JanuSync: si legge con "node src/index.js links".
+      JANUSYNC_PASSWORD: ${JANUSYNC_PASSWORD:-}
+      # Cookie del proprio accesso ad Altadefinizione. Senza, la fonte resta spenta.
+      JANUSYNC_ADS_COOKIE: ${JANUSYNC_ADS_COOKIE:-}
+      # Indirizzo pubblico, se JanuSync sta dietro un proxy o in HTTPS.
+      JANUSYNC_URL: ${JANUSYNC_URL:-}
+      # Facoltativi: EasyProxy, per guardare fuori casa i video che valgono solo per l'IP del server.
+      JANUSYNC_EASYPROXY_URL: ${JANUSYNC_EASYPROXY_URL:-}
+      JANUSYNC_EASYPROXY_PASSWORD: ${JANUSYNC_EASYPROXY_PASSWORD:-}
+    volumes:
+      - janusync-data:/data
+    mem_limit: 192m
+    pids_limit: 64
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  janusync-data:

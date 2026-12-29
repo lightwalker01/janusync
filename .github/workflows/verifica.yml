@@ -1,0 +1,39 @@
+name: Verifica
+on:
+  push: { branches: [stable, 'fase-*'] }
+  pull_request: { branches: [stable] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "verifica-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  verifica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env: { MAX_MB: 90 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm test
+      - name: Immagine Docker
+        run: |
+          docker compose up --detach --build --wait
+          curl --fail --silent http://localhost:7979/health
+          docker compose logs
+          docker stats --no-stream --format 'Memoria: {{.MemUsage}}' janusync
+          size=$(docker run --rm --user root janusync du -sxm / | cut -f1)
+          echo "Immagine su disco: $size MB" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$size" -le "$MAX_MB" ]
+      - name: Le fonti nell'immagine
+        run: >
+          docker run --rm --volume "$PWD/test:/app/test:ro" janusync
+          node --test /app/test/sources.test.js /app/test/search.test.js /app/test/app.test.js
+      - name: Riavvio e arresto pulito
+        run: |
+          key() { docker compose exec -T janusync node src/index.js links | sha256sum; }
+          before=$(key)
+          docker compose restart janusync
+          [ "$before" = "$(key)" ]
+          docker compose stop --timeout 5
+          [ "$(docker inspect janusync --format '{{.State.ExitCode}}')" = 0 ]

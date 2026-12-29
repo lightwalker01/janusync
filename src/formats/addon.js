@@ -1,0 +1,19 @@
+import { details, heading } from './label.js';
+
+export const addonManifest = ({ version, description }) => ({
+  id: 'lightwalker01.janusync', version, name: 'JanuSync', description,
+  resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt', 'tmdb:'], catalogs: [],
+});
+
+/** Risultato nel formato degli addon di Stremio, letto anche da Nuvio. */
+export const addonStream = (source, video, url) => ({
+  name: `JanuSync\n${heading(source, video)}`,
+  description: details(video),
+  url,
+  behaviorHints: {
+    ...(video.headers && { notWebReady: true, proxyHeaders: { request: video.headers } }),
+    ...(video.size && { videoSize: video.size }),
+    // Con lo stesso gruppo, all'episodio dopo il player sceglie da solo la stessa fonte e qualità.
+    bingeGroup: `janusync-${source.id}-${video.quality || 'auto'}`,
+  },
+});

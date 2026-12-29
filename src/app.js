@@ -1,0 +1,112 @@
+import http from 'node:http';
+import { readFileSync } from 'node:fs';
+import { Admin } from './admin.js';
+import { addonManifest, addonStream } from './formats/addon.js';
+import { isOriginal } from './formats/label.js';
+import { videoLink } from './formats/links.js';
+import { pluginCode, pluginManifest, pluginStream } from './formats/nuvio.js';
+import { Query } from './query.js';
+
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+export const ABOUT = { version, description: 'Film e serie TV alla massima qualità, con audio italiano.' };
+
+const HEADERS = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' };
+// Solo per addon e plugin: le app li leggono da altri siti. La pagina di amministrazione no.
+const OPEN = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
+const HOST = /^(?:[\w.-]+|\[[\da-f:]+\])(?::\d{1,5})?$/i;
+
+const json = (data, status = 200) => ({ status, type: 'application/json; charset=utf-8', body: JSON.stringify(data), headers: OPEN });
+const text = (body, type) => ({ status: 200, type, body, headers: OPEN });
+const NOT_FOUND = json({ error: 'non trovato' }, 404);
+
+/** Risponde ad addon e plugin, con indirizzi che iniziano con una chiave personale. Il resto passa alla pagina di amministrazione. */
+export class App {
+  #config;
+  #search;
+  #publicUrl;
+  #deadline;
+  #admin;
+
+  constructor({ config, search, tmdb, publicUrl = '', deadline = 12_000 }) {
+    this.#config = config;
+    this.#search = search;
+    this.#publicUrl = publicUrl.replace(/\/+$/, '');
+    this.#deadline = deadline;
+    this.#admin = new Admin({ config, search, tmdb });
+    this.server = http.createServer((request, response) => this.#handle(request, response));
+  }
+
+  async #handle(request, response) {
+    let answer;
+    try {
+      answer = await this.#answer(request);
+    } catch (error) {
+      console.error('Errore interno:', error.stack);
+      answer = json({ error: 'errore interno' }, 500);
+    }
+    response.writeHead(answer.status, { ...HEADERS, ...answer.headers, 'Content-Type': answer.type, 'Content-Length': Buffer.byteLength(answer.body) });
+    response.end(request.method === 'HEAD' ? undefined : answer.body);
+  }
+
+  async #answer(request) {
+    const { method, url, headers } = request;
+    const path = url.split('?', 1)[0];
+    const origin = this.#publicUrl || (HOST.test(headers.host) && `http://${headers.host}`);
+    if (!origin) return json({ error: 'intestazione Host non valida' }, 400);
+    const page = await this.#admin.answer(request, path, origin);
+    if (page) return page;
+
+    if (method === 'OPTIONS') return json({});
+    if (method !== 'GET' && method !== 'HEAD') return json({ error: 'metodo non ammesso' }, 405);
+    if (path === '/health') return json({ ok: true, version });
+
+    const [key, area, ...rest] = App.#segments(path);
+    if (!key || !this.#config.hasKey(key)) return NOT_FOUND;
+    const base = `${origin}/${key}`;
+
+    if (area === 'manifest.json' && !rest.length) return json(addonManifest(ABOUT));
+    if (area === 'stream' && rest.length === 2) return this.#addonStreams(rest, base);
+    if (area === 'nuvio') return this.#nuvio(rest, base);
+    if (area === 'play') return this.#playlist(rest);
+    return NOT_FOUND;
+  }
+
+  static #segments(path) {
+    try {
+      return path.slice(1).split('/').map(decodeURIComponent);
+    } catch {
+      return [];
+    }
+  }
+
+  async #addonStreams([type, file], base) {
+    const query = Query.fromAddon(type, file.replace(/\.json$/, ''));
+    const found = query ? await this.#search.all(query, this.#deadline) : [];
+    return json({ streams: found.flatMap(({ source, videos }) => this.#list(addonStream, source, videos, query, base)) });
+  }
+
+  async #nuvio([file = '', ...rest], base) {
+    const active = this.#search.active();
+    if (file === 'manifest.json' && !rest.length) return json(pluginManifest(ABOUT, active));
+    const source = active.find(({ id }) => id === file.replace(/\.js$/, ''));
+    if (!source) return rest.length ? json({ streams: [] }) : NOT_FOUND;
+    if (!rest.length) return file.endsWith('.js') ? text(pluginCode(source, base), 'text/javascript; charset=utf-8') : NOT_FOUND;
+    const query = Query.create(...rest.join('/').replace(/\.json$/, '').split('/'));
+    const videos = query ? await this.#search.one(source.id, query) : [];
+    return json({ streams: this.#list(pluginStream, source, videos, query, base) });
+  }
+
+  /** Playlist con una sola qualità. Non viene conservata: a ogni apertura contiene link appena rinnovati. */
+  async #playlist([id, ...rest]) {
+    const quality = rest.pop()?.replace(/\.m3u8$/, '');
+    const query = Query.create(...rest);
+    const videos = query ? await this.#search.one(id, query) : [];
+    const video = videos.find((candidate) => candidate.playlist && candidate.quality === quality);
+    return video ? text(video.playlist, 'application/vnd.apple.mpegurl') : NOT_FOUND;
+  }
+
+  #list(format, source, videos, query, base) {
+    return videos.filter((video) => this.#config.showOriginal || !isOriginal(video))
+      .map((video) => format(source, video, videoLink(base, source, query, video)));
+  }
+}

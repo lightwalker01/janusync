@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<title>JanuSync</title>
+<link rel="icon" href="/web/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/web/style.css">
+<script type="module" src="/web/page.js"></script>
+</head>
+<body>
+<header>
+  <img src="/web/logo.svg" width="157" height="40" alt="JanuSync">
+  <button id="logout" class="button" hidden>Esci</button>
+</header>
+
+<main id="login" hidden>
+  <h1>Accesso</h1>
+  <form id="login-form">
+    <label class="field">Password
+      <input name="password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+    </label>
+    <button class="button primary">Entra</button>
+    <p id="login-error" class="status error" role="alert" hidden></p>
+  </form>
+  <p class="muted">La password compare nel terminale all'avvio, sotto i link.</p>
+</main>
+
+<main id="home" hidden>
+  <section>
+    <h1>Prova titolo</h1>
+    <form id="search-form" class="row">
+      <label class="field grow">Film o serie
+        <input name="q" type="search" enterkeyhint="search" autocomplete="off" required>
+      </label>
+      <button class="button primary">Cerca</button>
+    </form>
+    <p id="search-status" class="muted" role="status"></p>
+    <ul id="titles" class="titles"></ul>
+    <form id="episode-form" class="row" hidden>
+      <label class="field">Stagione <input name="season" type="number" inputmode="numeric" min="0" max="9999" value="1" required></label>
+      <label class="field">Episodio <input name="episode" type="number" inputmode="numeric" min="1" max="9999" value="1" required></label>
+      <button class="button">Prova episodio</button>
+    </form>
+    <div id="results" aria-live="polite"></div>
+  </section>
+
+  <section>
+    <h2>Installazione</h2>
+    <p class="muted">In Nuvio installane uno solo, altrimenti i risultati si ripetono. I link contengono una chiave personale: non condividerli.</p>
+    <div id="links"></div>
+  </section>
+</main>
+<noscript>Questa pagina richiede JavaScript.</noscript>
+</body>
+</html>

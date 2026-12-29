@@ -1,16 +1,65 @@
-# JanuSync
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/janusync-completo.svg">
+    <img src="docs/img/janusync-completo-chiaro.svg" alt="JanuSync" width="320">
+  </picture>
+</p>
 
 > [!IMPORTANT]
 > **JanuSync è un fork personale di [qwertyuiop8899/PriSynx](https://github.com/qwertyuiop8899/PriSynx).**
-> Si ispira liberamente a PriSynx e ne personalizza largamente codice e funzionalità: da raccolta di plugin per Nuvio diventa un server proprio, con addon, plugin e pagina di amministrazione. Parte delle fonti resta basata sui file originali.
+> Si ispira liberamente a PriSynx e ne personalizza largamente codice e funzionalità: da raccolta di plugin per Nuvio diventa un server proprio, con addon, plugin e pagina di amministrazione. Le fonti sono riscritte da zero a partire dal comportamento di quelle originali.
 > È un progetto esclusivamente personale e a scopo didattico: non è affiliato all'autore originale, non offre istanze pubbliche né supporto.
 > Il codice originale e i relativi crediti appartengono ai rispettivi autori.
 > JanuSync non ospita né distribuisce contenuti. Ognuno è responsabile dell'uso che ne fa, nel rispetto del diritto d'autore e dei termini di servizio delle fonti.
 
-**Stato: in sviluppo.** Non c'è ancora nulla da installare.
+JanuSync è un server personale che cerca film e serie TV su più fonti e restituisce i link migliori, con audio italiano, a **Nuvio** e **Stremio**. Si installa una volta e offre due uscite già configurate:
+
+| Uscita | Dove funziona | Elenco dei risultati |
+| --- | --- | --- |
+| Addon | Stremio e tutte le versioni di Nuvio | Una risposta sola, entro 12 secondi |
+| Plugin | Nuvio completo, non le versioni degli store | Ogni fonte compare appena risponde |
+
+In Nuvio installane **una sola**, altrimenti i risultati si duplicano.
+
+> **Stato: fase 1, in sviluppo.** Mancano ancora le impostazioni nella pagina di amministrazione e GanDual, il modulo che unisce video e audio di fonti diverse tramite EasyProxy.
+
+## Avvio
+
+Serve una chiave API gratuita di [TMDB](https://www.themoviedb.org/settings/api) (quella "v3", di 32 caratteri).
+
+```bash
+TMDB_API_KEY=la-tua-chiave docker compose up -d --build
+docker compose exec janusync node src/index.js links http://indirizzo-del-server:7979
+```
+
+L'ultimo comando stampa indirizzo e password della pagina di amministrazione, dove si copiano i link per Nuvio e Stremio e si prova un titolo su tutte le fonti. **I link contengono una chiave personale: non condividerli.** Stremio accetta solo indirizzi HTTPS, tranne `127.0.0.1`.
+
+Senza Docker basta Node 22 o successivo: `TMDB_API_KEY=... npm start`, poi `npm run links`.
+
+| Variabile | Serve a |
+| --- | --- |
+| `TMDB_API_KEY` | Riconoscere i titoli. Senza, risponde solo VixSrc |
+| `JANUSYNC_ADS_COOKIE` | Il cookie del proprio accesso ad Altadefinizione. Senza, la fonte resta spenta |
+| `JANUSYNC_PASSWORD` | Password della pagina di amministrazione. Senza, la crea JanuSync |
+| `JANUSYNC_URL` | Indirizzo pubblico, se il server sta dietro un proxy o in HTTPS |
+| `JANUSYNC_EASYPROXY_URL`, `JANUSYNC_EASYPROXY_PASSWORD` | Facoltativi: indirizzo di [EasyProxy](https://github.com/lightwalker01/EasyProxy) raggiungibile dai player, e la sua `API_PASSWORD`. Servono a guardare fuori casa i video di VixSrc, che valgono solo per l'IP del server |
+| `JANUSYNC_PORT`, `JANUSYNC_DATA` | Porta (7979) e cartella dei dati |
+
+## Prova in Codespaces
+
+1. Dalla pagina del repository: **Code → Codespaces → New with options**, scegli il ramo e inserisci `TMDB_API_KEY` quando viene chiesta.
+2. Nel terminale: `bash .devcontainer/avvia.sh`. Esegue i test, stampa la password e avvia JanuSync insieme a un EasyProxy temporaneo, con password casuali. Qui gira tutto senza Docker: l'immagine la prova già la verifica automatica.
+3. Nella scheda **Porte** rendi pubbliche la 7979 e la 7860, poi apri l'indirizzo della 7979: è la pagina di amministrazione, con i link da copiare e la prova dei titoli.
+4. Alla fine rimetti private le porte o elimina il codespace: contiene la tua chiave e consuma ore gratuite.
+
+## Sviluppo
+
+`npm test` esegue tutto su siti simulati, senza uscire in rete. Nessuna dipendenza esterna.
+
+Struttura, regole e provenienza delle fonti sono in [docs/architettura.md](docs/architettura.md).
 
 | Ramo | Contenuto |
 | --- | --- |
-| `stable` | JanuSync, ramo predefinito. Parte vuoto e riceve solo ciò che serve |
+| `stable` | JanuSync, ramo predefinito: solo codice utile, pulito e verificato |
 | `fase-N` | Lavori in corso, uniti a `stable` con una pull request |
 | `main` | Copia di PriSynx, per seguirne le novità |

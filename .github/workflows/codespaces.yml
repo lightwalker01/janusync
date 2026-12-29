@@ -1,0 +1,30 @@
+name: Codespaces
+on:
+  push:
+    branches: [stable, 'fase-*']
+    paths: ['.devcontainer/**', .github/workflows/codespaces.yml]
+  workflow_dispatch:
+permissions: { contents: read }
+
+jobs:
+  ambiente:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Crea lo stesso ambiente di Codespaces
+        run: npx --yes @devcontainers/cli@0 up --workspace-folder .
+      - name: Esegue lo script di avvio
+        run: |
+          inside() { npx --yes @devcontainers/cli@0 exec --workspace-folder . --remote-env CODESPACE_NAME=prova "$@"; }
+          inside bash .devcontainer/avvia.sh > avvio.log 2>&1 &
+          inside curl --fail --silent --retry 120 --retry-delay 1 --retry-all-errors http://localhost:7979/health || failed=1
+          inside curl --fail --silent http://localhost:7860/health || failed=1
+          sed -E 's/[0-9a-f]{40}/***/g; s/(Password: ).*/\1***/' avvio.log
+          [ -z "${failed:-}" ]
+          grep -q 'https://prova-7979.app.github.dev/' avvio.log
+          grep -q 'EasyProxy è pronto' avvio.log
+          # Rilanciato, lo script ferma i server precedenti e riparte.
+          inside bash .devcontainer/avvia.sh > secondo.log 2>&1 &
+          for _ in $(seq 40); do grep -q 'in ascolto' secondo.log && break; sleep 1; done
+          grep -q 'in ascolto' secondo.log && grep -q 'EasyProxy è pronto' secondo.log && ! grep -q EADDRINUSE secondo.log

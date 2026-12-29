@@ -1,0 +1,38 @@
+import { ABOUT, App } from './app.js';
+import { Config } from './config.js';
+import { installLinks } from './formats/links.js';
+import { Transport } from './net/transport.js';
+import { Search } from './search.js';
+import { SOURCES } from './sources/index.js';
+import { Tmdb } from './tmdb.js';
+
+const { JANUSYNC_DATA = 'data', JANUSYNC_PORT = '7979', JANUSYNC_URL = '' } = process.env;
+
+const config = await Config.load(JANUSYNC_DATA, SOURCES);
+
+if (process.argv[2] === 'links') {
+  // Password e link non finiscono mai nel registro del server: si stampano solo a richiesta, mai nel registro del server.
+  const base = (process.argv[3] || JANUSYNC_URL || `http://localhost:${JANUSYNC_PORT}`).replace(/\/+$/, '');
+  for (const { name, value } of config.keys) {
+    const { addon, plugin } = installLinks(`${base}/${value}`);
+    console.log(`${name}\n  Addon (Stremio, Nuvio):  ${addon}\n  Plugin (Nuvio completo): ${plugin}`);
+  }
+  console.log(`\nPagina di amministrazione: ${base}/\n  Password: ${config.password}`);
+} else {
+  const transport = new Transport();
+  const tmdb = new Tmdb({ key: config.tmdbKey, transport });
+  const search = new Search({ sources: SOURCES, config, tmdb, transport, log: console.log });
+  const { server } = new App({ config, search, tmdb, publicUrl: JANUSYNC_URL });
+
+  server.listen(Number(JANUSYNC_PORT), () => {
+    console.log(`JanuSync ${ABOUT.version} in ascolto sulla porta ${JANUSYNC_PORT}. Fonti attive: ${search.active().map(({ name }) => name).join(', ')}`);
+    if (!config.tmdbKey) console.warn('Manca TMDB_API_KEY: risponde solo VixSrc.');
+  });
+  const stop = () => {
+    transport.close();
+    server.close(() => process.exit(0));
+    server.closeAllConnections();
+  };
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+}
