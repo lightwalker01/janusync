@@ -55,7 +55,7 @@ HTML, CSS e JavaScript senza librerie, letti in memoria all'avvio. Caratteri Red
 - **Accesso:** password propria, distinta dalle chiavi dei link. Sessione di 12 ore in un cookie `HttpOnly` e `SameSite=Strict`; dopo 10 errori si attende fino a 10 minuti. Le risposte della pagina non sono leggibili da altri siti.
 - **Prova titolo:** per ogni video apre playlist, chiave e primo pezzo di video e audio, in tre modi: con le intestazioni della fonte (Nuvio, app di Stremio), senza (VLC, Safari) e da un altro sito (Stremio Web). La prova parte dal server: un link valido solo per il suo IP risulta aperto anche se su un altro dispositivo non lo è.
 - **Prova su questo dispositivo:** il browser ripete gli stessi passaggi, poi avvia il video senza audio. Per VixSrc prova due playlist: A, quella con una sola qualità creata da JanuSync, e B, quella originale chiesta dal server. Se parte solo B, il difetto è nella nostra; se non parte nessuna, il link è probabilmente legato all'IP del server. Serve un browser che riproduce HLS da solo, come Safari. Se i video passano da EasyProxy, prova solo quel link.
-- **Note della fonte:** VixSrc riporta cosa dichiara il player sul 1080p, la qualità del file e le qualità ottenute con e senza `h=1` e passando da StreamingCommunity.
+- **Note della fonte:** VixSrc riporta cosa dichiara il player sul 1080p e le qualità ottenute con e senza `h=1` e passando da StreamingCommunity.
 
 ## EasyProxy
 

@@ -63,10 +63,11 @@ test('VixSrc: se l\'altra strada non riesce restano i suoi video', async () => {
 test('VixSrc: la prova spiega perché manca il 1080p', async () => {
   const { search } = setup({ sites: limited });
   assert.deepEqual((await search.test('vixsrc', film())).notes, [
-    'Il player dichiara: canPlayFHD = false; qualità del file 1080', 'Qualità senza h=1: 1280x720, 854x480',
+    'Il player dichiara: canPlayFHD = false', 'Qualità senza h=1: 1280x720, 854x480',
     'Qualità con h=1: vixsrc.to: HTTP 403', 'Passando da StreamingCommunity: 1920x1080, 1280x720',
   ]);
-  assert.equal((await search.test('vixsrc', film('603'))).notes.at(-1), 'Passando da StreamingCommunity: titolo non trovato');
+  assert.equal((await search.test('vixsrc', film('603'))).notes.at(-1), 'Passando da StreamingCommunity: nessun risultato');
+  assert.equal((await search.test('vixsrc', film('555'))).notes.at(-1), 'Passando da StreamingCommunity: titolo non trovato fra lamica (senza ID)');
 });
 
 test('VixSrc: indirizzo firmato e player cambiato', () => {
@@ -107,6 +108,10 @@ test('Guardoserie: film da Loadm; video rimosso; titolo assente', async () => {
     assert.deepEqual(videos, []);
     assert.match(log[0], /non trovato/);
   }
+});
+
+test('Guardoserie: nella ricerca l\'apostrofo separa le parole', async () => {
+  assert.equal((await find('guardoserie', film('555'))).videos.length, 1);
 });
 
 test('Guardoserie: i suggerimenti come riserva, con l\'anno controllato sulla pagina', async () => {

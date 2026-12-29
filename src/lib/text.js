@@ -12,6 +12,9 @@ export const normalize = (text = '') => decodeEntities(text).toLowerCase()
   .replace(/['\u2018\u2019\u02bc`]/g, '').replace(/&/g, ' e ')
   .replace(/[^a-z0-9]+/g, ' ').trim();
 
+/** Parole da cercare in un sito: l'apostrofo separa, come per chi scrive il titolo. Per i confronti c'è `normalize`. */
+export const searchWords = (text = '') => normalize(decodeEntities(text).replace(/['\u2018\u2019\u02bc`]/g, ' '));
+
 export const slug = (text) => normalize(text).replaceAll(' ', '-');
 
 /** Quanto due testi normalizzati coincidono: 1 se uguali, altrimenti il rapporto fra le lunghezze se uno contiene l'altro. */

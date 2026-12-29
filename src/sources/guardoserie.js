@@ -1,5 +1,5 @@
 import { MasterPlaylist } from '../lib/hls.js';
-import { decodeEntities, firstMatch, normalize, overlap, slug } from '../lib/text.js';
+import { decodeEntities, firstMatch, normalize, overlap, searchWords, slug } from '../lib/text.js';
 import { SourceError, USER_AGENT } from '../net/client.js';
 
 const UQLOAD = /(^|\.)uqload\.[a-z]{2,}$/;
@@ -99,7 +99,7 @@ export class Guardoserie {
   }
 
   async #card(info, http, accepts) {
-    const words = (name) => normalize(name).split(' ').slice(0, 3).join(' ');
+    const words = (name) => searchWords(name).split(' ').slice(0, 3).join(' ');
     const texts = new Set([words(info.name), words(info.original)].filter(Boolean));
     for (const text of texts) {
       const html = await http.text(`/?s=${encodeURIComponent(text)}`) ?? '';
@@ -137,7 +137,7 @@ export class Guardoserie {
   async #episodePage({ season, episode }, info, http) {
     const suffix = `-stagione-${season}-episodio-${episode}`;
     const series = await this.#card(info, http, (path) => path.startsWith('/serie/'));
-    const names = series ? [new URL(series).pathname.split('/')[2]] : [slug(info.name), slug(info.original)];
+    const names = series ? [new URL(series).pathname.split('/')[2]] : [slug(info.name), slug(searchWords(info.name)), slug(info.original)];
     for (const name of new Set(names.filter(Boolean))) {
       const page = await this.#page(`${http.site}/episodio/${name}${suffix}/`, http);
       if (page) return page;

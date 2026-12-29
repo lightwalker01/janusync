@@ -38,41 +38,47 @@ async function pageData(path, http) {
   try {
     return JSON.parse(decodeEntities(firstMatch(html, /data-page="([^"]+)"/))).props;
   } catch {
-    throw new SourceError('StreamingCommunity è cambiato');
+    throw new SourceError('le pagine del sito sono cambiate');
   }
 }
 
 /** Titolo del sito con lo stesso identificativo TMDB o IMDb: il nome da solo non basta. */
 async function findTitle(info, season, http) {
-  const names = [info.name, info.original].map(normalize).filter(Boolean);
-  const likeness = ({ name, slug }) => Math.max(...names.map((known) => overlap(normalize(name ?? slug), known)));
-  for (const text of new Set(names)) {
-    const found = (await pageData(`/it/search?q=${encodeURIComponent(text)}`, http))?.titles ?? [];
+  const known = [info.name, info.original].filter(Boolean);
+  const likeness = ({ name, slug }) => Math.max(...known.map((title) => overlap(normalize(name ?? slug), normalize(title))));
+  const seen = new Map();
+  for (const text of new Set(known)) {
+    const props = await pageData(`/it/search?q=${encodeURIComponent(text)}`, http);
+    const found = props?.titles?.data ?? props?.titles;
+    if (!Array.isArray(found)) throw new SourceError(props ? `ricerca cambiata, contiene ${Object.keys(props).join(', ')}` : 'pagina di ricerca assente');
     for (const { id, slug } of found.toSorted((a, b) => likeness(b) - likeness(a)).slice(0, MAX_TITLES)) {
+      if (seen.has(id)) continue;
       const data = await pageData(`/it/titles/${id}-${slug}${season ? `/season-${season}` : ''}`, http);
       const { tmdb_id: tmdbId, imdb_id: imdbId } = data?.title ?? {};
       if ((tmdbId && String(tmdbId) === info.tmdbId) || (imdbId && imdbId === info.imdbId)) return { id, season: data.loadedSeason };
+      seen.set(id, `${slug} (${tmdbId || imdbId || 'senza ID'})`);
     }
   }
-  return null;
+  throw new SourceError(seen.size ? `titolo non trovato fra ${[...seen.values()].join(', ')}` : 'nessun risultato');
 }
 
 /**
  * La playlist dello stesso video chiesta passando da StreamingCommunity, che può concedere il 1080p quando VixSrc non lo fa.
- * @returns {Promise<{url: string, referer: string}|null>} null se il titolo non c'è
+ * @returns {Promise<{url: string, referer: string}>}
+ * @throws {SourceError} con il passaggio che non è riuscito
  */
 export async function communityPlaylist(query, { http, title }) {
   const info = await title();
+  if (!info) throw new SourceError('titolo sconosciuto a TMDB');
   const { season, episode } = query.isTv ? vixEpisode(query) : {};
-  const found = info && await findTitle(info, season, http);
-  if (!found) return null;
+  const found = await findTitle(info, season, http);
   const wanted = query.isTv && found.season?.number === season && found.season.episodes?.find(({ number }) => number === episode);
-  if (query.isTv && !wanted) return null;
+  if (query.isTv && !wanted) throw new SourceError('episodio non trovato');
   const frame = `${COMMUNITY}/it/iframe/${found.id}${wanted ? `?episode_id=${wanted.id}` : ''}`;
   const address = decodeEntities(firstMatch(await http.text(frame) ?? '', /<iframe[^>]*\ssrc="([^"]+)"/));
-  if (!address.startsWith(PLAYER)) return null;
+  if (!address.startsWith(PLAYER)) throw new SourceError(`player non riconosciuto: ${URL.canParse(address) ? new URL(address).host : 'assente'}`);
   const html = await http.text(address, { headers: { referer: frame } });
-  if (html === null) return null;
+  if (html === null) throw new SourceError('pagina del player assente');
   const url = new URL(signedPlaylist(html, PLAYER));
   const granted = new URL(address).searchParams;
   if (granted.get('canPlayFHD') === '1') url.searchParams.set('h', '1');

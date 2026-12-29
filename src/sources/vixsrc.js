@@ -37,8 +37,7 @@ export class VixSrc {
     const referer = `${http.site}/`;
     const qualities = async (open) => {
       try {
-        const playlist = await open();
-        return playlist ? sizes(await this.#master(playlist, http)) : 'titolo non trovato';
+        return sizes(await this.#master(await open(), http));
       } catch (error) {
         if (error instanceof SourceError) return error.message;
         throw error;
@@ -52,7 +51,7 @@ export class VixSrc {
     };
     const [plain, full, community] = await Promise.all([asked(false), asked(true), () => communityPlaylist(query, context)].map(qualities));
     return [
-      `Il player dichiara: ${firstMatch(html, /(canPlayFHD[^;,<\n]{0,40})/)?.trim() ?? 'canPlayFHD assente'}; qualità del file ${firstMatch(html, /"quality"\s*:\s*"?(\d+)/) ?? 'non indicata'}`,
+      `Il player dichiara: ${firstMatch(html, /(canPlayFHD[^;,<\n]{0,40})/)?.trim() ?? 'canPlayFHD assente'}`,
       `Qualità senza h=1: ${plain}`, `Qualità con h=1: ${full}`, `Passando da StreamingCommunity: ${community}`,
     ];
   }
@@ -60,8 +59,7 @@ export class VixSrc {
   /** È un di più: se questa strada non riesce restano i video di VixSrc. */
   async #community(query, context) {
     try {
-      const playlist = await communityPlaylist(query, context);
-      return playlist ? await this.#videos(playlist, context.http) : [];
+      return await this.#videos(await communityPlaylist(query, context), context.http);
     } catch (error) {
       if (error instanceof SourceError) return [];
       throw error;

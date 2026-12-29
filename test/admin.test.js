@@ -82,7 +82,7 @@ test('prova: distingue chi può aprire il video e dice dove si ferma', async () 
   assert.ok(app.net.calls.some(({ url }) => url.endsWith('rendition=ita')), 'prova anche l\'audio italiano');
   assert.match(videos[0].original, /^https:\/\/vixsrc\.to\/playlist\/.*token=abc/, 'la playlist originale serve alla prova sul dispositivo');
   assert.deepEqual([videos[0].hls, notes], [true, [
-    'Il player dichiara: canPlayFHD = true; qualità del file non indicata', 'Qualità senza h=1: 1280x720, 854x480',
+    'Il player dichiara: canPlayFHD = true', 'Qualità senza h=1: 1280x720, 854x480',
     'Qualità con h=1: 1920x800, 1280x720, 854x480', 'Passando da StreamingCommunity: 1920x1080, 1280x720',
   ]]);
 });

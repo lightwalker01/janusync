@@ -9,6 +9,7 @@ const movie = (id, imdb_id, title, original_title, release_date) => ({ id, imdb_
 const MOVIES = [
   movie(27205, 'tt1375666', 'Inception', 'Inception', '2010-07-15'),
   movie(603, 'tt0133093', 'Matrix', 'The Matrix', '1999-03-31'),
+  movie(555, 'tt0000555', "L'amica", "L'amica", '2005-01-01'),
   movie(637, 'tt0118799', 'La vita è bella', 'La vita è bella', '1997-12-20'),
 ];
 const show = (id, imdb_id, name, seasons) => ({ id, name, original_name: name, first_air_date: seasons[1].air_date, poster_path: `/poster${id}.jpg`, external_ids: { imdb_id }, seasons });
@@ -73,7 +74,7 @@ function vixsrc({ pathname, search, searchParams }, { headers }) {
 export const limitedVixsrc = (url, request) => {
   if (url.searchParams.get('h') === '1') return { status: 403, headers: {}, text: '' };
   const answer = vixsrc(url, request);
-  return { ...answer, text: answer.text.replace('canPlayFHD = true', 'canPlayFHD = false; window.streams = [{ "quality":1080 }]') };
+  return { ...answer, text: answer.text.replace('canPlayFHD = true', 'canPlayFHD = false') };
 };
 
 const community = (props) => page(`<div id="app" data-page="${JSON.stringify({ props }).replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></div>`);
@@ -82,10 +83,12 @@ const COMMUNITY_TITLES = {
   '/it/titles/12-inception': { title: { id: 12, tmdb_id: 27205, imdb_id: 'tt1375666' } },
   '/it/titles/13-breaking-bad/season-1': { title: { id: 13, tmdb_id: null, imdb_id: 'tt0903747' }, loadedSeason: { number: 1, episodes: [{ id: 501, number: 1 }, { id: 502, number: 2 }] } },
 };
+COMMUNITY_TITLES['/it/titles/14-lamica'] = { title: { id: 14, tmdb_id: null, imdb_id: null } };
 function streamingcommunity({ pathname, searchParams }) {
   const text = searchParams.get('q');
-  if (text === 'inception') return community({ titles: [{ id: 11, slug: 'inception-il-gioco', name: 'Inception "il gioco"' }, { id: 12, slug: 'inception', name: 'Inception' }] });
-  if (text === 'breaking bad') return community({ titles: [{ id: 13, slug: 'breaking-bad', name: 'Breaking Bad' }] });
+  if (text === 'Inception') return community({ titles: [{ id: 11, slug: 'inception-il-gioco', name: 'Inception "il gioco"' }, { id: 12, slug: 'inception', name: 'Inception' }] });
+  if (text === 'Breaking Bad') return community({ titles: [{ id: 13, slug: 'breaking-bad', name: 'Breaking Bad' }] });
+  if (text === "L'amica") return community({ titles: [{ id: 14, slug: 'lamica', name: "L'amica" }] });
   if (text) return community({ titles: [] });
   if (COMMUNITY_TITLES[pathname]) return community(COMMUNITY_TITLES[pathname]);
   const frame = { '/it/iframe/12': 'film', '/it/iframe/13?episode_id=502': 'episodio' }[`${pathname}${searchParams.has('episode_id') ? `?episode_id=${searchParams.get('episode_id')}` : ''}`];
@@ -107,6 +110,7 @@ function guardoserie({ pathname, searchParams }, { body }) {
   const text = searchParams.get('s');
   if (text === 'breaking bad') return page(card('serie/breaking-bad-altro', 'Breaking Bad - Dietro le quinte', 'x1', 2013) + card('serie/breaking-bad-streaming', 'Breaking Bad', 'poster1396', 2008));
   if (text === 'inception') return page(card('inception-2', 'Inception &#8211; Origini', 'x2', 2022) + card('inception', 'Inception', 'poster27205', 2010));
+  if (text === 'l amica') return page(card('l-amica', 'L&#8217;amica', 'poster555', 2005));
   if (text) return page('<h1>Nessun risultato</h1>');
   if (pathname === '/wp-admin/admin-ajax.php') {
     if (new URLSearchParams(body).get('swpquery') !== 'matrix') return { status: 400, headers: {}, text: '0' };
@@ -121,7 +125,7 @@ function guardoserie({ pathname, searchParams }, { body }) {
   }
   if (pathname === '/serie/breaking-bad-streaming/') return page('<div id="seasons"><a href="https://guardoseries.autos/episodio/bb-stagione-1-episodio-2/">2</a></div>');
   if (pathname === '/episodio/bb-stagione-1-episodio-2/') return page('<div id="player2"><iframe src="https://uqload.vc/embed-tolto9.html"></iframe></div>');
-  if (pathname === '/inception/') return page('<div id="player2"><div id="tab1"><iframe src="https://loadm.cam/#film1"></iframe></div></div>');
+  if (pathname === '/inception/' || pathname === '/l-amica/') return page('<div id="player2"><div id="tab1"><iframe src="https://loadm.cam/#film1"></iframe></div></div>');
   return missing;
 }
 

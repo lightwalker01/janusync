@@ -1,5 +1,5 @@
 import { languageCode, MasterPlaylist } from '../lib/hls.js';
-import { normalize, overlap, slug } from '../lib/text.js';
+import { normalize, overlap, searchWords, slug } from '../lib/text.js';
 import { SourceError } from '../net/client.js';
 
 // Con un browser il servizio dei link nasconde le qualità più alte.
@@ -112,7 +112,7 @@ export class RaiPlay {
 
   async #programs(info, { isTv }, http) {
     const found = new Map();
-    for (const text of new Set([info.name, info.original].map(normalize).filter(Boolean))) {
+    for (const text of new Set([info.name, info.original].flatMap((name) => [normalize(name), searchWords(name)]).filter(Boolean))) {
       const answer = await http.json('/atomatic/raiplay-search-service/api/v1/msearch', {
         method: 'POST', headers: { 'content-type': 'application/json', referer: `${http.site}/` },
         body: JSON.stringify({ ...SEARCH, params: { param: text, from: null, sort: 'relevance', onlyVideoQuery: false } }),
