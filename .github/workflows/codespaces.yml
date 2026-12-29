@@ -9,13 +9,15 @@ permissions: { contents: read }
 jobs:
   ambiente:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Crea lo stesso ambiente di Codespaces
         run: npx --yes @devcontainers/cli@0 up --workspace-folder .
       - name: Esegue lo script di avvio
         run: |
-          set -o pipefail
-          npx --yes @devcontainers/cli@0 exec --workspace-folder . --remote-env CODESPACE_NAME=prova \
-            bash .devcontainer/avvia.sh 2>&1 | sed -E 's/[0-9a-f]{40}/***/g'
+          inside() { npx --yes @devcontainers/cli@0 exec --workspace-folder . --remote-env CODESPACE_NAME=prova "$@"; }
+          inside bash .devcontainer/avvia.sh > avvio.log 2>&1 &
+          inside curl --fail --silent --retry 30 --retry-delay 1 --retry-all-errors http://localhost:7979/health || failed=1
+          sed -E 's/[0-9a-f]{40}/***/g' avvio.log
+          [ -z "${failed:-}" ] && grep -q 'https://prova-7979.app.github.dev/' avvio.log
