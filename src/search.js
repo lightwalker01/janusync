@@ -39,7 +39,7 @@ export class Search {
     }
   }
 
-  /** Come `one`, ma racconta cosa è successo e prova ad aprire ogni video. */
+  /** Come `one`, ma racconta cosa è successo, prova ad aprire ogni video e riporta le note della fonte. */
   async test(id, query) {
     const started = performance.now();
     let videos = [];
@@ -50,8 +50,22 @@ export class Search {
       error = failure.message;
     }
     const ms = Math.round(performance.now() - started);
-    const { http } = this.#client(this.#sources.get(id));
-    return { ms, error, videos: await Promise.all(videos.map(async (video) => ({ video, checks: await probe(video, http) }))) };
+    const source = this.#sources.get(id);
+    const { http } = this.#client(source);
+    const [notes, tested] = await Promise.all([
+      videos.length ? this.#notes(source, query) : [],
+      Promise.all(videos.map(async (video) => ({ video, checks: await probe(video, http) }))),
+    ]);
+    return { ms, error, notes, videos: tested };
+  }
+
+  async #notes(source, query) {
+    try {
+      return await source.inspect?.(query, { http: this.#client(source).http, title: () => this.#tmdb.title(query) }) ?? [];
+    } catch (error) {
+      if (error instanceof SourceError) return [`Controllo non riuscito: ${error.message}`];
+      throw error;
+    }
   }
 
   /** Interroga tutte le fonti insieme e alla scadenza restituisce quelle pronte. Le altre finiscono per la richiesta dopo. */

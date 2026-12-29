@@ -32,6 +32,27 @@ export function firstParts(text, url) {
   return { key: key && new URL(key, url).href, segment: segment && new URL(segment.trim(), url).href };
 }
 
+/** La playlist non porta a nessun video. */
+export class PlaylistError extends Error {}
+
+/**
+ * Percorre uno stream fino al primo pezzo di video e audio. Lo usano sia il server sia la pagina.
+ * @param {(step: string, url: string, headOnly?: boolean) => Promise<string>} read apre un passaggio, o lancia un errore
+ */
+export async function walk({ url, playlist }, read) {
+  const main = playlist ?? await read('playlist', url);
+  const master = MasterPlaylist.parse(main, url);
+  const [variant] = master?.variants ?? [];
+  const tracks = variant ? [['video', variant.url], ['audio', master.audioUrl(variant)]] : [['video', url, main]];
+  for (const [kind, address, known] of tracks) {
+    if (!address) continue;
+    const { key, segment } = firstParts(known ?? await read(`playlist ${kind}`, address), address);
+    if (!segment) throw new PlaylistError(`playlist ${kind}: vuota o non valida`);
+    if (key) await read(`chiave ${kind}`, key);
+    await read(`primo pezzo ${kind}`, segment, true);
+  }
+}
+
 /** Playlist principale HLS: qualità disponibili, tracce audio e sottotitoli. */
 export class MasterPlaylist {
   variants = [];

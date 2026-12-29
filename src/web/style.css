@@ -49,10 +49,14 @@ main { gap: 40px; padding-bottom: 48px; }
 .video { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .video b { font-weight: 500; }
 .details { white-space: pre-line; }
+.device { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.device:empty { display: none; }
+.device video { width: 100%; max-width: 480px; aspect-ratio: 16 / 9; border-radius: 8px; background: #000; }
 .checks { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 
 /* Esito: forma, parola e colore, mai solo il colore. */
 .status { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.status span { min-width: 0; overflow-wrap: anywhere; }
 .status::before { content: ""; flex: none; width: 11px; height: 11px; border: 2px solid currentColor; border-radius: 50%; }
 .status.ok { color: var(--success); }
 .status.ok::before { background: currentColor; }

@@ -44,7 +44,7 @@ function tmdb({ pathname, searchParams }) {
 }
 
 // Come il sito vero: video solo con il Referer giusto, e nessun permesso per gli altri siti.
-function vixsrc({ pathname, search }, { headers }) {
+function vixsrc({ pathname, search, searchParams }, { headers }) {
   if (pathname === '/api/movie/637') return missing; // questo titolo risponde solo all'ID IMDb
   if (pathname.startsWith('/api/')) return json({ src: `/embed${pathname}` });
   if (pathname.startsWith('/embed/')) {
@@ -64,7 +64,7 @@ function vixsrc({ pathname, search }, { headers }) {
     '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Italian",LANGUAGE="ita",URI="/playlist/1?type=subtitle"',
     '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Italian [Forced]",LANGUAGE="forced-ita",URI="/playlist/1?type=subtitle&f=1"',
     ...variant(1280, 720, 1800000, '/playlist/1?rendition=720p', ',AUDIO="audio",SUBTITLES="subs"'),
-    ...variant(1920, 800, 4500000, '/playlist/1?rendition=1080p', ',AUDIO="audio",SUBTITLES="subs"'),
+    ...(searchParams.get('h') === '1' ? variant(1920, 800, 4500000, '/playlist/1?rendition=1080p', ',AUDIO="audio",SUBTITLES="subs"') : []),
     ...variant(854, 480, 900000, '/playlist/1?rendition=480p', ',AUDIO="audio",SUBTITLES="subs"'),
   );
 }

@@ -11,8 +11,9 @@ const MAX_BODY = 1024;
 const MAX_FAILURES = 10;
 const FAILURES_WINDOW = 10 * 60_000;
 const COOKIE = 'janusync';
+// Video e dati anche da altri siti: servono alla prova sul dispositivo. Il codice solo da qui.
 const PAGE_HEADERS = {
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' https:; media-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'Cache-Control': 'no-cache',
 };
 
@@ -21,7 +22,8 @@ const file = (name, type) => ({ status: 200, type, body: readFileSync(new URL(`w
 const font = (name) => ({ ...file(`fonts/${name}.woff2`, 'font/woff2'), headers: { 'Cache-Control': 'max-age=604800' } });
 const FILES = new Map([
   ['/', file('index.html', 'text/html; charset=utf-8')],
-  ['/web/page.js', file('page.js', 'text/javascript; charset=utf-8')],
+  ...['page', 'dom', 'device'].map((name) => [`/web/${name}.js`, file(`${name}.js`, 'text/javascript; charset=utf-8')]),
+  ['/web/hls.js', file('../lib/hls.js', 'text/javascript; charset=utf-8')], // lo stesso codice del server
   ['/web/style.css', file('style.css', 'text/css; charset=utf-8')],
   ['/web/logo.svg', file('logo.svg', 'image/svg+xml')],
   ['/web/icon.svg', file('icon.svg', 'image/svg+xml')],
@@ -113,10 +115,13 @@ export class Admin {
     const query = Query.create(...parts);
     const source = this.#search.active().find((candidate) => candidate.id === id);
     if (!query || !source) return json({ error: 'richiesta non valida' }, 400);
-    const { ms, error, videos } = await this.#search.test(id, query);
+    const { ms, error, notes, videos } = await this.#search.test(id, query);
     return json({
-      ms, error,
-      videos: videos.map(({ video, checks }) => ({ name: heading(source, video), details: details(video), url: videoLink(base, source, query, video), checks })),
+      ms, error, notes,
+      videos: videos.map(({ video, checks }) => ({
+        name: heading(source, video), details: details(video), hls: video.container === 'hls',
+        url: videoLink(base, source, query, video), original: video.original, checks,
+      })),
     });
   }
 }

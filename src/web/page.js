@@ -1,14 +1,10 @@
+import { deviceTest } from './device.js';
+import { element, status } from './dom.js';
+
 const $ = (id) => document.getElementById(id);
 const seconds = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
 let sources = [];
 let latest = 0; // le risposte di una prova superata si ignorano
-
-function element(tag, properties = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), properties);
-  node.append(...children.filter(Boolean));
-  return node;
-}
-const status = (state, text) => element('span', { className: `status ${state}` }, element('span', { textContent: text }));
 
 async function api(path, options) {
   let response;
@@ -79,19 +75,20 @@ function test(path) {
   const run = ++latest;
   $('results').replaceChildren(...sources.map((source) => {
     const card = element('article', { className: 'card' });
-    const draw = (outcome, ...videos) => run === latest && card.replaceChildren(
-      element('div', { className: 'card-head' }, element('h3', { textContent: source.name }), outcome), ...videos);
+    const draw = (outcome, ...rows) => run === latest && card.replaceChildren(
+      element('div', { className: 'card-head' }, element('h3', { textContent: source.name }), outcome), ...rows.filter(Boolean));
     draw(status('', 'In corso'));
-    api(`test/${source.id}/${path}`).then(({ ms, error, videos }) => {
+    api(`test/${source.id}/${path}`).then(({ ms, error, notes, videos }) => {
       if (error) draw(status('error', `${error}, ${seconds(ms)}`));
       else if (!videos.length) draw(status('', `Non trovato, ${seconds(ms)}`));
-      else draw(status('ok', `Trovato, ${seconds(ms)}`), ...videos.map(videoRow));
+      else draw(status('ok', `Trovato, ${seconds(ms)}`), ...videos.map(videoRow),
+        notes.length && element('small', { className: 'details', textContent: notes.join('\n') }));
     }).catch((error) => draw(status('error', error.message)));
     return card;
   }));
 }
 
-function videoRow({ name, details, url, checks }) {
+function videoRow({ name, details, url, checks, ...video }) {
   const code = element('code');
   return element('div', { className: 'video' },
     element('b', { textContent: name }),
@@ -99,7 +96,7 @@ function videoRow({ name, details, url, checks }) {
     element('ul', { className: 'checks' }, ...checks.map((check) => element('li', {},
       status(check.ok ? 'ok' : 'error', `${check.name}: ${check.ok ? 'si apre' : 'non si apre'}`),
       element('small', { textContent: check.ok ? check.used : `${check.used}. Si ferma qui: ${check.reason}` })))),
-    element('div', {}, copyButton('Copia link del video', url, code)), code);
+    element('div', { className: 'row' }, copyButton('Copia link del video', url, code)), code, deviceTest({ url, ...video }));
 }
 
 $('login-form').onsubmit = async (event) => {

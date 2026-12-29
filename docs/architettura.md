@@ -22,7 +22,8 @@ flowchart LR
 | `src/config.js` | Impostazioni in `config.json` |
 | `src/query.js` | Titolo richiesto: tipo, ID, stagione, episodio |
 | `src/search.js` | Fonti in parallelo, tempi massimi, risultati condivisi, registro |
-| `src/probe.js` | Apre un video come farebbero i diversi player |
+| `src/probe.js` | Apre un video dal server, come farebbero i diversi player |
+| `src/web/device.js` | Apre un video dal dispositivo che mostra la pagina |
 | `src/tmdb.js` | Dati del titolo, letti una volta per tutte le fonti |
 | `src/sources/` | Una classe per fonte |
 | `src/net/` | Indirizzi pubblici, connessioni, host ammessi |
@@ -48,10 +49,12 @@ Le playlist non vengono conservate: `/play` ripete la ricerca, o usa quella dell
 
 ## Pagina di amministrazione
 
-HTML, CSS e JavaScript senza librerie, letti in memoria all'avvio. Caratteri Red Hat inclusi (licenza in `src/web/fonts/OFL.txt`): la pagina non contatta altri siti.
+HTML, CSS e JavaScript senza librerie, letti in memoria all'avvio. Caratteri Red Hat inclusi (licenza in `src/web/fonts/OFL.txt`): la pagina contatta altri siti solo con la prova sul dispositivo. Il codice arriva sempre e solo da JanuSync.
 
 - **Accesso:** password propria, distinta dalle chiavi dei link. Sessione di 12 ore in un cookie `HttpOnly` e `SameSite=Strict`; dopo 10 errori si attende fino a 10 minuti. Le risposte della pagina non sono leggibili da altri siti.
 - **Prova titolo:** per ogni video apre playlist, chiave e primo pezzo di video e audio, in tre modi: con le intestazioni della fonte (Nuvio, app di Stremio), senza (VLC, Safari) e da un altro sito (Stremio Web). La prova parte dal server: un link valido solo per il suo IP risulta aperto anche se su un altro dispositivo non lo è.
+- **Prova su questo dispositivo:** il browser ripete gli stessi passaggi, poi avvia il video senza audio. Per VixSrc prova due playlist: A, quella con una sola qualità creata da JanuSync, e B, quella originale chiesta dal server. Se parte solo B, il difetto è nella nostra; se non parte nessuna, il link è probabilmente legato all'IP del server. Serve un browser che riproduce HLS da solo, come Safari.
+- **Note della fonte:** VixSrc riporta cosa dichiara il player sul 1080p e le qualità ottenute con e senza `h=1`.
 
 ## Aggiungere una fonte
 
@@ -74,6 +77,7 @@ export class Esempio {
 
 - `find` restituisce un elenco vuoto se il titolo non c'è. Se il sito rifiuta o cambia, lancia `SourceError`: nel registro i due casi restano distinti.
 - Campi di un video: `container`, `url` oppure `playlist` (testo), `quality`, `audio`; facoltativi `headers`, `subtitles`, `codecs`, `bitrate`, `size`, `player`, `note`.
+- Facoltativo: `original`, la playlist da cui è ricavata `playlist`, usata solo nelle prove. Il metodo `inspect(query, { http, title })` restituisce righe di testo da mostrare in "Prova titolo".
 - `audio` vuoto significa lingua sconosciuta; senza `ITA` il video è segnalato come originale.
 
 ## Rete

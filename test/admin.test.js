@@ -20,11 +20,11 @@ before(async () => {
 after(() => app.close());
 
 test('la pagina e i suoi file si aprono senza permessi per gli altri siti', async () => {
-  for (const [path, type] of [['', 'text/html'], ['web/page.js', 'text/javascript'], ['web/style.css', 'text/css'], ['web/logo.svg', 'image/svg'], ['web/fonts/text.woff2', 'font/woff2']]) {
+  for (const [path, type] of [['', 'text/html'], ['web/page.js', 'text/javascript'], ['web/dom.js', 'text/javascript'], ['web/device.js', 'text/javascript'], ['web/hls.js', 'text/javascript'], ['web/style.css', 'text/css'], ['web/logo.svg', 'image/svg'], ['web/fonts/text.woff2', 'font/woff2']]) {
     const response = await fetch(`${app.root}/${path}`);
     assert.ok(response.ok && response.headers.get('content-type').startsWith(type), path);
     assert.equal(response.headers.get('access-control-allow-origin'), null);
-    if (!path) assert.match(response.headers.get('content-security-policy'), /default-src 'none'.*frame-ancestors 'none'/);
+    if (!path) assert.match(response.headers.get('content-security-policy'), /default-src 'none'; script-src 'self';.*frame-ancestors 'none'/);
   }
   assert.equal((await fetch(`${app.root}/web/../config.js`)).status, 404);
 });
@@ -73,17 +73,20 @@ test('ricerca di un titolo per nome', async () => {
 });
 
 test('prova: distingue chi può aprire il video e dice dove si ferma', async () => {
-  const { data: { videos, error } } = await api('test/vixsrc/movie/27205');
+  const { data: { videos, error, notes } } = await api('test/vixsrc/movie/27205');
   assert.equal(error, undefined);
   assert.equal(videos.length, 2);
   assert.match(videos[0].details, /Sottotitoli ITA$/, 'i sottotitoli forzati non sono una lingua a parte');
   assert.equal(videos[0].url, `${app.root}/${KEY}/play/vixsrc/movie/27205/1080p.m3u8`);
   assert.deepEqual(videos[0].checks.map(({ ok, reason }) => reason ?? ok), [true, 'playlist video: vixsrc.to: HTTP 403', 'playlist video: vixsrc.to: HTTP 403']);
   assert.ok(app.net.calls.some(({ url }) => url.endsWith('rendition=ita')), 'prova anche l\'audio italiano');
+  assert.match(videos[0].original, /^https:\/\/vixsrc\.to\/playlist\/.*token=abc/, 'la playlist originale serve alla prova sul dispositivo');
+  assert.deepEqual([videos[0].hls, notes], [true, ['Il player dichiara: canPlayFHD = true', 'Qualità senza h=1: 1280x720, 854x480', 'Qualità con h=1: 1920x800, 1280x720, 854x480']]);
 });
 
 test('prova: file MP4 e permesso per gli altri siti', async () => {
-  const { data: { videos: [{ checks }] } } = await api('test/altadefinizione/movie/27205');
+  const { data: { videos: [{ checks, hls, original }], notes } } = await api('test/altadefinizione/movie/27205');
+  assert.deepEqual([hls, original, notes], [false, undefined, []]);
   assert.deepEqual(checks.map(({ ok }) => ok), [true, true, false]);
   assert.match(checks[2].reason, /CORS/);
 });

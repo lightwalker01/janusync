@@ -1,4 +1,4 @@
-import { firstParts, MasterPlaylist } from './lib/hls.js';
+import { PlaylistError, walk } from './lib/hls.js';
 import { SourceError } from './net/client.js';
 
 const STREMIO_WEB = 'https://web.stremio.com';
@@ -17,12 +17,12 @@ export const probe = (video, http) => Promise.all(PLAYERS.map(async ({ name, use
     await open(video, http, headers(video), browser);
     return { name, used, ok: true };
   } catch (error) {
-    if (!(error instanceof SourceError)) throw error;
+    if (!(error instanceof SourceError || error instanceof PlaylistError)) throw error;
     return { name, used, ok: false, reason: error.message };
   }
 }));
 
-async function open(video, http, headers, browser) {
+function open(video, http, headers, browser) {
   const read = async (what, url, headOnly = false) => {
     const fail = (reason) => { throw new SourceError(`${what}: ${reason}`); };
     const response = await http.media(url, { headers, headOnly }).catch((error) => fail(error.message));
@@ -32,17 +32,5 @@ async function open(video, http, headers, browser) {
     if (browser && allowed !== '*' && allowed !== STREMIO_WEB) fail('la fonte non ammette altri siti (CORS)');
     return response.text;
   };
-  if (video.container !== 'hls') return read('file', video.url, true);
-
-  const main = video.playlist ?? await read('playlist', video.url);
-  const master = MasterPlaylist.parse(main, video.url);
-  const [variant] = master?.variants ?? [];
-  const tracks = variant ? [['video', variant.url], ['audio', master.audioUrl(variant)]] : [['video', video.url, main]];
-  for (const [kind, url, known] of tracks) {
-    if (!url) continue;
-    const { key, segment } = firstParts(known ?? await read(`playlist ${kind}`, url), url);
-    if (!segment) throw new SourceError(`playlist ${kind}: vuota o non valida`);
-    if (key) await read(`chiave ${kind}`, key);
-    await read(`primo pezzo ${kind}`, segment, true);
-  }
+  return video.container === 'hls' ? walk(video, read) : read('file', video.url, true);
 }
