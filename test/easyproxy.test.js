@@ -165,6 +165,22 @@ test('GanDual: una qualità che non si sincronizza non ferma le altre', async ()
   assert.match(rows[1][2], PREPARED);
 });
 
+test('GanDual: un errore passeggero della fonte si riprova una volta', async () => {
+  const outcome = async (options) => {
+    const asked = [];
+    const { search } = setup({ env, saveTime: 0, extractor: easyProxy({ asked, ...options }) }); // solo il 4K
+    await search.prepare('gandual', film());
+    return [(await finished(search))[0].slice(1), asked.length];
+  };
+  const down = { status: 'error', detail: 'source returned HTTP 503', code: 502 };
+  let calls = 0;
+  assert.deepEqual(await outcome({ measure: () => (++calls === 1 ? down : { status: 'ok', sync: { status: 'ok' } }) }), [['ok', 'pronta'], 2]);
+  assert.deepEqual(await outcome({ measure: () => ({ ...down, saved: true }), broken: true }), [['ok', 'pronta'], 2], 'la misura c\'è: falliscono i passaggi dopo');
+  assert.deepEqual(await outcome({ measure: () => ({ ...down, saved: true }) }), [['ok', 'pronta'], 2], 'al secondo tentativo la misura è già in archivio');
+  assert.deepEqual(await outcome({ measure: () => down }), [['error', 'EasyProxy, misura: HTTP 502 source returned HTTP 503'], 2]);
+  assert.deepEqual(await outcome({ measure: () => ({ status: 'error', detail: 'DUAL sync failed' }) }), [['error', 'EasyProxy, misura: HTTP 409 DUAL sync failed'], 1], 'una misura non riuscita non si ripete');
+});
+
 test('GanDual: preparazione dalla pagina', async () => {
   const app = await open({ env, sites: limited, saveTime: 0, saved: { password: 'abcd-efgh-jkmn' } });
   const address = `${app.root}/api/prepare/gandual/movie/27205`;

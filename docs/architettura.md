@@ -86,7 +86,7 @@ Lo stato della misura appare accanto a ogni video:
 | Non riuscita | Si può riprovare. Accanto compare la versione originale |
 | Non verificata | EasyProxy non ha risposto entro 4 secondi |
 
-**Prepara questo titolo**, in "Prova titolo", fa la misura in anticipo con `POST /api/prepare/<fonte>/<titolo>`; la pagina chiede l'avanzamento con `GET` ogni 3 secondi (`src/preparation.js`). Una preparazione alla volta, che prosegue anche a pagina chiusa. Lo stato resta in memoria un'ora.
+**Prepara questo titolo**, in "Prova titolo", fa la misura in anticipo con `POST /api/prepare/<fonte>/<titolo>`; la pagina chiede l'avanzamento con `GET` ogni 3 secondi (`src/preparation.js`). Una preparazione alla volta, che prosegue anche a pagina chiusa. Se una fonte non risponde (errori 502-504) riprova una volta, poi controlla l'archivio: la misura può essere riuscita anche se fallisce un passaggio successivo. Lo stato resta in memoria un'ora.
 
 ## Aggiungere una fonte
 

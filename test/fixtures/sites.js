@@ -152,8 +152,9 @@ function movy({ pathname }) {
 /**
  * EasyProxy: controlla la password, conosce un solo film su Movy e ricorda le sincronie misurate.
  * `measure` decide l'esito di una misura, `asked` raccoglie le coppie ricevute, `found` cambia la risposta dell'estrattore.
+ * Con `broken` una misura salvata non evita gli errori dei passaggi successivi.
  */
-export function easyProxy({ archive = new Map(), measure = () => ({ status: 'ok', sync: { status: 'ok' } }), asked = [], found = {} } = {}) {
+export function easyProxy({ archive = new Map(), measure = () => ({ status: 'ok', sync: { status: 'ok' } }), asked = [], found = {}, broken = false } = {}) {
   return async (address, { headers, method = 'GET', body }) => {
     const { pathname, searchParams } = new URL(address);
     if (headers['x-api-password'] !== 'segreta-e-lunga') return new Response('{}', { status: 401 });
@@ -166,8 +167,9 @@ export function easyProxy({ archive = new Map(), measure = () => ({ status: 'ok'
       const pair = JSON.parse(body);
       asked.push(pair);
       const known = archive.get(pair.resolution) === 'ok';
-      const result = known ? { status: 'ok', sync: { status: 'ok', cached: true } } : await measure(pair);
-      if (result.status !== 'ok') return Response.json(result, { status: 409 });
+      const result = known && !broken ? { status: 'ok', sync: { status: 'ok', cached: true } } : await measure(pair);
+      if (result.saved) archive.set(pair.resolution, 'ok');
+      if (result.status !== 'ok') return Response.json({ status: 'error', detail: result.detail }, { status: result.code ?? 409 });
       archive.set(pair.resolution, 'ok');
       return Response.json(result);
     }

@@ -62,13 +62,29 @@ export class Search {
     return this.#preparation.start(key, videos.filter(({ pair }) => pair).map(({ pair, quality }) => ({
       name: quality,
       work: async () => {
-        const { known } = await this.#easyproxy.measure(pair);
+        const { known } = await this.#measure(pair);
         this.#recent.delete(key);
         if (known) return 'era già pronta';
         await wait(this.#saveTime);
         return await this.#easyproxy.syncState(pair) === 'ready' ? 'pronta' : 'misurata, ma non risulta in archivio: il prossimo avvio potrebbe rifarla';
       },
     })));
+  }
+
+  /** Un secondo tentativo se una fonte non ha risposto. Se poi la misura è in archivio, l'errore riguardava solo i passaggi dopo. */
+  async #measure(pair) {
+    for (let last = false; ; last = true) {
+      try {
+        const { known } = await this.#easyproxy.measure(pair);
+        return { known: known && !last };
+      } catch (error) {
+        if (!error.passing) throw error;
+        await wait(this.#saveTime);
+        if (!last) continue;
+        if (await this.#easyproxy.syncState(pair) === 'ready') return { known: false };
+        throw error;
+      }
+    }
   }
 
   prepared(id, query) { return this.#preparation.get(`${id}/${query.path}`); }

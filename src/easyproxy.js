@@ -92,7 +92,11 @@ export class EasyProxy {
     }
     if (response.status === 401) throw new SourceError('EasyProxy: password non valida');
     if (response.status === 404 && missing?.test(answer)) return null;
-    if (response.status !== 200) throw new SourceError(`EasyProxy, ${what}: HTTP ${response.status} ${EasyProxy.#reason(answer)}`.trim());
+    if (response.status !== 200) {
+      const error = new SourceError(`EasyProxy, ${what}: HTTP ${response.status} ${EasyProxy.#reason(answer)}`.trim());
+      error.passing = response.status > 500; // una fonte non ha risposto: può andare meglio fra poco
+      throw error;
+    }
     try {
       return JSON.parse(answer);
     } catch {
