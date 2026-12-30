@@ -87,7 +87,7 @@ test('GanDual: 4K e 1080p con l\'audio italiano, in un link che apre solo quella
   assert.match(audio.url, /^https:\/\/vixsrc\.to\/playlist\/.+token=/, 'link già firmato, senza l\'estrattore di EasyProxy');
   assert.deepEqual([audio.headers.Referer, audio.warp, audio.extractor], ['https://vixsrc.to/', 'off', undefined]);
   assert.deepEqual(pair, {
-    video: { extractor: 'movy', d: 'https://www.movy.sx/movie/27205', warp: 'off' },
+    video: { extractor: 'movy', d: 'https://www.movy.sx/movie/27205?title=Inception&year=2010&imdb=tt1375666&server=miami', warp: 'off' },
     audio_lang: 'ita', resolution: 800, media_key: 'b1c043bc8444b8a632cbe80a', video_fingerprint: 'c47ae101319660dd6478',
   });
   assert.ok(Math.abs(exp - Date.now() / 1000 - 86_400) < 60);
@@ -108,10 +108,26 @@ test('GanDual: senza audio italiano, o se la misura è già fallita, c\'è la ve
 
 test('GanDual: prova di un titolo', async () => {
   const { notes, videos } = await setup({ env }).search.test('gandual', film());
-  assert.deepEqual(notes, ['Qualità di Movy: 3840x1600 H.264/AAC 16.0 Mbps, 1920x800 H.264/AAC 6.0 Mbps, 1280x534 H.264/AAC 3.0 Mbps', 'Audio italiano di VixSrc: presente']);
+  assert.deepEqual(notes, ['Server di Movy: miami', 'Qualità di Movy: 3840x1600 H.264/AAC 16.0 Mbps, 1920x800 H.264/AAC 6.0 Mbps, 1280x534 H.264/AAC 3.0 Mbps', 'Audio italiano di VixSrc: presente']);
   assert.deepEqual(videos.map(({ checks }) => checks), [[], []], 'il video unito esiste solo in EasyProxy');
   const relayed = await setup({ env }).search.test('vixsrc', film());
   assert.deepEqual(relayed.videos[0].checks.map(({ name, ok }) => [name, ok]), [['Dal server', true]]);
+});
+
+test('GanDual: un altro server di Movy ha una misura propria', async () => {
+  const manifest = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080\nhttps://video.movy.example/altro/1080.m3u8\n';
+  const found = { source_page: 'https://www.movy.sx/movie/27205?server=boise', manifest };
+  const [video, ...others] = await setup({ env, extractor: easyProxy({ found }) }).search.one('gandual', film());
+  assert.deepEqual([video.quality, video.pair.resolution, others.length], ['1080p', 1080, 0], 'dalla playlist preparata da EasyProxy');
+  assert.match(video.pair.video.d, /server=boise$/);
+  assert.equal(video.pair.media_key, 'b1c043bc8444b8a632cbe80a');
+  assert.equal(video.pair.video_fingerprint, '763977b73762513bf35c');
+});
+
+test('GanDual: funziona anche con un EasyProxy che non indica il server', async () => {
+  const [video] = await setup({ env, extractor: easyProxy({ found: { source_page: undefined } }) }).search.one('gandual', film());
+  assert.equal(video.pair.video_fingerprint, 'c47ae101319660dd6478');
+  assert.doesNotMatch(video.pair.video.d, /server=/);
 });
 
 test('GanDual: la preparazione misura ogni qualità, una volta sola', async () => {
@@ -163,6 +179,7 @@ test('EasyProxy: le richieste del server usano l\'indirizzo interno, i link quel
 test('GanDual: assente senza EasyProxy, e un errore dice cosa non va', async () => {
   assert.ok(!setup().search.active().some(({ id }) => id === 'gandual'));
   const failure = async (extractor, query = film()) => (await setup({ env, extractor }).search.test('gandual', query)).error;
+  assert.equal(await failure(undefined, film('555')), undefined, 'titolo che Movy non ha: non è un errore');
   assert.equal(await failure(undefined, film('603')), 'EasyProxy, estrattore movy: HTTP 500 Movy: no playable playlist link');
   assert.equal(await failure(async () => new Response('', { status: 401 })), 'EasyProxy: password non valida');
   assert.equal(await failure(async () => new Response('<html>accesso', { status: 302 })), 'EasyProxy, estrattore movy: HTTP 302');

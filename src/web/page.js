@@ -82,9 +82,15 @@ function test(path) {
     api(`test/${source.id}/${path}`).then(({ ms, error, notes, videos }) => {
       if (error) draw(status('error', `${error}, ${seconds(ms)}`));
       else if (!videos.length) draw(status('', `Non trovato, ${seconds(ms)}`));
-      else draw(status('ok', `Trovato, ${seconds(ms)}`), ...videos.map(videoRow),
-        videos.some(({ dual }) => dual) && prepareTitle(`${source.id}/${path}`, api),
-        notes.length && element('small', { className: 'details', textContent: notes.join('\n') }));
+      else {
+        const rows = videos.map(videoRow);
+        // Dopo la preparazione cambia solo lo stato scritto accanto a ogni video.
+        const refresh = async () => (await api(`test/${source.id}/${path}`)).videos
+          .forEach(({ details }, index) => rows[index]?.querySelector('.details').replaceChildren(details));
+        draw(status('ok', `Trovato, ${seconds(ms)}`), ...rows,
+          videos.some(({ dual }) => dual) && prepareTitle(`${source.id}/${path}`, api, refresh),
+          notes.length && element('small', { className: 'details', textContent: notes.join('\n') }));
+      }
     }).catch((error) => draw(status('error', error.message)));
     return card;
   }));

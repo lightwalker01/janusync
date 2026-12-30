@@ -36,11 +36,16 @@ export class EasyProxy {
     return { ...video, note: 'Tramite EasyProxy', ...(url && { url: link(url) }), ...(playlist && { playlist: mapUrls(playlist, link) }) };
   }
 
-  /** Link del video di una pagina, chiesto dallo stesso IP che poi lo aprirà. @returns {Promise<{url: string, headers: object}>} */
+  /**
+   * Link del video di una pagina, chiesto dallo stesso IP che poi lo aprirà.
+   * @returns {Promise<object|null>} `url`, `headers` e, se l'estrattore li dà, `page` (pagina con il server che ha risposto) e `manifest`
+   */
   async extract(host, page, signal) {
-    const { destination_url: url, request_headers: headers = {} } = await this.#ask(`/extractor/video?${new URLSearchParams({ host, d: page, warp: 'off' })}`, `estrattore ${host}`, { signal });
+    const answer = await this.#ask(`/extractor/video?${new URLSearchParams({ host, d: page, warp: 'off' })}`, `estrattore ${host}`, { signal, missing: /not available on any server/ });
+    if (!answer) return null;
+    const { destination_url: url, request_headers: headers = {}, source_page: source, manifest } = answer;
     if (!URL.canParse(url)) throw new SourceError('EasyProxy: risposta non valida');
-    return { url, headers };
+    return { url, headers, page: source, manifest };
   }
 
   /** Link che unisce il video di una fonte e l'audio di un'altra (DUAL). La prima apertura può dover misurare lo sfasamento. */
@@ -69,8 +74,11 @@ export class EasyProxy {
     return { known: Boolean(sync?.cached) };
   }
 
-  /** @throws {SourceError} con un messaggio leggibile, che non contiene la password */
-  async #ask(path, what, { signal, body }) {
+  /**
+   * @returns {Promise<object|null>} null se il motivo del rifiuto corrisponde a `missing`
+   * @throws {SourceError} con un messaggio leggibile, che non contiene la password
+   */
+  async #ask(path, what, { signal, body, missing }) {
     let response;
     let answer;
     try {
@@ -83,6 +91,7 @@ export class EasyProxy {
       throw new SourceError(`EasyProxy non risponde: ${signal.aborted ? 'tempo scaduto' : error.cause?.code || error.message}`);
     }
     if (response.status === 401) throw new SourceError('EasyProxy: password non valida');
+    if (response.status === 404 && missing?.test(answer)) return null;
     if (response.status !== 200) throw new SourceError(`EasyProxy, ${what}: HTTP ${response.status} ${EasyProxy.#reason(answer)}`.trim());
     try {
       return JSON.parse(answer);

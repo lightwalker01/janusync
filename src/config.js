@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
+const VERSION = 2;
 const newKey = (name) => ({ id: randomBytes(4).toString('hex'), name, value: randomBytes(20).toString('hex') });
 // Password facile da leggere e da scrivere sul telefono: niente i, l, o, 0 e 1.
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -28,7 +29,7 @@ export class Config {
     return config;
   }
 
-  constructor(file, { keys = [newKey('Predefinita')], sources: saved = [], showOriginal = true, password = newPassword() }, sources, env) {
+  constructor(file, { keys = [newKey('Predefinita')], sources: saved = [], showOriginal = true, password = newPassword(), version = VERSION }, sources, env) {
     this.#file = file;
     this.keys = keys;
     this.showOriginal = showOriginal;
@@ -41,6 +42,8 @@ export class Config {
     this.cookies = { altadefinizione: env.JANUSYNC_ADS_COOKIE ?? '' };
     // Ordine scelto dall'utente; le fonti nuove entrano nella loro posizione predefinita.
     this.sources = saved.filter(({ id }) => sources.some((source) => source.id === id));
+    // La versione 1 salvava l'ordine predefinito di allora, che nessuno aveva scelto.
+    if (version < 2) this.sources.sort((a, b) => sources.findIndex(({ id }) => id === a.id) - sources.findIndex(({ id }) => id === b.id));
     for (const [position, { id }] of sources.entries()) {
       if (!this.sources.some((entry) => entry.id === id)) this.sources.splice(position, 0, { id, enabled: true });
     }
@@ -50,7 +53,7 @@ export class Config {
   async save() {
     const { keys, sources, showOriginal } = this;
     const temporary = `${this.#file}.${randomBytes(4).toString('hex')}.tmp`;
-    await writeFile(temporary, `${JSON.stringify({ version: 1, password: this.#password, keys, sources, showOriginal }, null, 2)}\n`, { mode: 0o600 });
+    await writeFile(temporary, `${JSON.stringify({ version: VERSION, password: this.#password, keys, sources, showOriginal }, null, 2)}\n`, { mode: 0o600 });
     await rename(temporary, this.#file);
   }
 

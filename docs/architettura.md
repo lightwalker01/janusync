@@ -55,7 +55,7 @@ HTML, CSS e JavaScript senza librerie, letti in memoria all'avvio. Caratteri Red
 
 - **Accesso:** password propria, distinta dalle chiavi dei link. Sessione di 12 ore in un cookie `HttpOnly` e `SameSite=Strict`; dopo 10 errori si attende fino a 10 minuti. Le risposte della pagina non sono leggibili da altri siti.
 - **Prova titolo:** per ogni video apre playlist, chiave e primo pezzo di video e audio, in tre modi: con le intestazioni della fonte (Nuvio, app di Stremio), senza (VLC, Safari) e da un altro sito (Stremio Web). La prova parte dal server: un link valido solo per il suo IP risulta aperto anche se su un altro dispositivo non lo è. Se il video passa da EasyProxy, dal server si controlla solo che la fonte risponda; se unisce due fonti, si prova solo dal dispositivo.
-- **Prova su questo dispositivo:** il browser ripete gli stessi passaggi, poi avvia il video senza audio. Per VixSrc prova due playlist: A, quella con una sola qualità creata da JanuSync, e B, quella originale chiesta dal server. Se parte solo B, il difetto è nella nostra; se non parte nessuna, il link è probabilmente legato all'IP del server. Serve un browser che riproduce HLS da solo, come Safari. Se i video passano da EasyProxy, prova solo quel link.
+- **Prova su questo dispositivo:** il browser ripete gli stessi passaggi, poi avvia il video senza audio. Per VixSrc prova due playlist: A, quella con una sola qualità creata da JanuSync, e B, quella originale chiesta dal server. Se parte solo B, il difetto è nella nostra; se non parte nessuna, il link è probabilmente legato all'IP del server. Serve un browser che riproduce HLS da solo, come Safari. Se i video passano da EasyProxy, prova solo quel link; se un video unito non parte, prova anche il solo video e il solo audio italiano.
 - **Note della fonte:** VixSrc riporta cosa dichiara il player sul 1080p e le qualità ottenute con e senza `h=1`.
 
 ## EasyProxy
@@ -70,11 +70,11 @@ Con `JANUSYNC_EASYPROXY_URL` e `JANUSYNC_EASYPROXY_PASSWORD` i video delle fonti
 
 Unisce il video di Movy, fino al 4K, e l'audio italiano di VixSrc. Il lavoro lo fa la funzione DUAL di EasyProxy: misura lo sfasamento fra le due fonti e serve un solo video. Ha `needsEasyProxy = true`: senza EasyProxy non compare. EasyProxy deve avere `ffmpeg`.
 
-1. L'estrattore `movy` di EasyProxy dà la playlist (`EasyProxy.extract`), JanuSync tiene le due qualità migliori.
+1. L'estrattore `movy` di EasyProxy dà la playlist (`EasyProxy.extract`), JanuSync tiene le due qualità migliori. Se il server principale di Movy, `miami`, non ha il titolo, EasyProxy cerca sugli altri e dice quale ha risposto (`source_page`): il link per la riproduzione fissa quel server, perché un altro file può avere tempi diversi. Titolo, anno e ID IMDb viaggiano nell'indirizzo della pagina e servono solo ai server secondari. Con un EasyProxy che non indica il server si usa solo `miami`.
 2. L'audio italiano si cerca con la fonte VixSrc, anche se spenta nell'elenco, riusando la sua ricerca.
 3. Con l'italiano, `/play/…` manda a un link `/dual/manifest.m3u8?sx=` appena creato, con la pagina di Movy e il link audio firmato. L'audio lo trova JanuSync e non l'estrattore `vixsrc` di EasyProxy: da Codespaces quello è fermato da Cloudflare (30 dicembre 2026). Senza, resta il video con l'audio originale.
 
-EasyProxy archivia ogni misura su un servizio esterno, `dualdb.realbestia.com`, configurabile con la sua variabile `DUAL_OFFSET_URL`. La chiave comprende titolo, **qualità** e audio, quindi 4K e 1080p si misurano separatamente. `media_key`, `video_fingerprint` e `resolution` sono calcolati come in `services/proxy_dual.py`: se cambiano, le misure già fatte non si ritrovano.
+EasyProxy archivia ogni misura su un servizio esterno, `dualdb.realbestia.com`, configurabile con la sua variabile `DUAL_OFFSET_URL`. La chiave comprende titolo, **qualità** e audio, quindi 4K e 1080p si misurano separatamente. `media_key`, `video_fingerprint` e `resolution` sono calcolati come in `services/proxy_dual.py`: se cambiano, le misure già fatte non si ritrovano. Per un server diverso da `miami` l'impronta del video comprende il suo nome.
 
 Lo stato della misura appare accanto a ogni video:
 
@@ -112,7 +112,7 @@ export class Esempio {
 - `ipBound = true` nella classe, se i link valgono solo per l'IP del server.
 - `needsEasyProxy = true`, se la fonte funziona solo con EasyProxy: si riceve come `easyproxy` in `find` e `inspect`.
 - `other('<fonte>')`, sempre in `find` e `inspect`, dà i video di un'altra fonte per lo stesso titolo.
-- L'ordine in `index.js` è quello predefinito. Con impostazioni già salvate, una fonte nuova entra in quella posizione.
+- L'ordine in `index.js` è quello predefinito. Con impostazioni già salvate, una fonte nuova entra in quella posizione. L'ordine salvato dalla versione 1 di `config.json` si ignora: era quello predefinito di allora.
 - `audio` vuoto significa lingua sconosciuta; senza `ITA` il video è segnalato come originale.
 
 ## Rete

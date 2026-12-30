@@ -7,6 +7,7 @@ const STATES = {
   ready: 'Sincronia pronta', missing: 'Sincronia da misurare: primo avvio lento',
   failed: 'Sincronia non riuscita: riprova da Prepara questo titolo', unknown: 'Sincronia non verificata',
 };
+const MAIN_SERVER = 'miami';
 const digest = (text, length) => createHash('sha1').update(text).digest('hex').slice(0, length);
 const describe = ({ quality, codecs, bandwidth }) => ({ container: 'hls', quality, codecs, bitrate: bandwidth });
 
@@ -25,7 +26,7 @@ export class GanDual {
   async find(query, context) {
     const [opened, italian] = await Promise.all([this.#open(query, context), GanDual.#italian(context)]);
     if (!opened) return [];
-    const { master, headers, url, page } = opened;
+    const { master, headers, url, source } = opened;
     const languages = master.languages('AUDIO');
     const tracks = { audio: languages.length ? languages : ['originale'], subtitles: master.languages('SUBTITLES') };
     const best = master.best(MAX_VARIANTS);
@@ -33,7 +34,7 @@ export class GanDual {
 
     const originals = best.map((variant) => ({ ...describe(variant), playlist: master.only(variant), headers, ...tracks }));
     if (!italian) return originals;
-    const joined = await Promise.all(best.map((variant) => GanDual.#join(variant, page, italian, context.easyproxy)));
+    const joined = await Promise.all(best.map((variant) => GanDual.#join(variant, source, italian, context.easyproxy)));
     // Se una misura è già fallita si può riprovare, ma accanto serve qualcosa che si apra di sicuro.
     return [...joined.map(({ video }) => video), ...originals.filter((_, index) => joined[index].state === 'failed')];
   }
@@ -43,18 +44,20 @@ export class GanDual {
     const [opened, italian] = await Promise.all([this.#open(query, context), GanDual.#italian(context)]);
     if (!opened) return [];
     const variants = opened.master.variants.map(({ width, height, codecs, bandwidth }) => `${width}x${height} ${codecs.join('/')} ${(bandwidth / 1e6).toFixed(1)} Mbps`);
-    return [`Qualità di Movy: ${variants.join(', ') || 'non dichiarate'}`, `Audio italiano di VixSrc: ${italian ? 'presente' : 'assente'}`];
+    return [`Server di Movy: ${opened.source.server}`, `Qualità di Movy: ${variants.join(', ') || 'non dichiarate'}`, `Audio italiano di VixSrc: ${italian ? 'presente' : 'assente'}`];
   }
 
-  static async #join(variant, page, italian, easyproxy) {
+  static async #join(variant, { page, link, server }, italian, easyproxy) {
     const { width, height } = variant;
     // Gli stessi valori che EasyProxy ricaverebbe da solo: così l'archivio delle sincronie è in comune con i suoi link.
     const identity = `movy|${page}`;
+    // Un altro server ha un altro file, forse con tempi diversi: gli serve una misura propria.
+    const file = `video|${identity}${server === MAIN_SERVER ? '' : `?server=${server}`}`;
     const pair = {
-      video: { extractor: 'movy', d: page, warp: 'off' },
+      video: { extractor: 'movy', d: link, warp: 'off' },
       // Il link lo ha già trovato JanuSync: l'estrattore di EasyProxy su alcuni server è fermato da Cloudflare.
       audio: { url: italian.original ?? italian.url, headers: italian.headers, warp: 'off' }, audio_lang: 'ita',
-      resolution: width >= 3800 || height >= 2144 ? 2160 : height, media_key: digest(identity, 24), video_fingerprint: digest(`video|${identity}`, 20),
+      resolution: width >= 3800 || height >= 2144 ? 2160 : height, media_key: digest(identity, 24), video_fingerprint: digest(file, 20),
     };
     const state = await easyproxy.syncState(pair);
     return { state, video: { ...describe(variant), pair, target: easyproxy.dual(pair), audio: ['ITA'], subtitles: italian.subtitles, note: STATES[state] } };
@@ -72,13 +75,22 @@ export class GanDual {
 
   /** Il link lo ricava l'estrattore di EasyProxy; qui si legge solo la playlist. */
   async #open(query, { http, title, easyproxy, signal }) {
-    const id = query.id.startsWith('tt') ? (await title())?.tmdbId : query.id;
+    const info = await title().catch((error) => { if (error instanceof SourceError) return null; throw error; });
+    const id = query.id.startsWith('tt') ? info?.tmdbId : query.id;
     if (!id) return null;
     const page = `${this.site}/${query.isTv ? `tv/${id}/${query.season}/${query.episode}` : `movie/${id}`}`;
-    const { url, headers } = await easyproxy.extract('movy', page, signal);
-    const text = (await http.media(url, { headers: Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value])) }))?.text;
+    // Titolo, anno e ID IMDb servono solo ai server secondari di Movy.
+    const link = new URL(page);
+    for (const [name, value] of [['title', info?.original || info?.name], ['year', info?.year], ['imdb', info?.imdbId]]) if (value) link.searchParams.set(name, value);
+    const found = await easyproxy.extract('movy', link.href, signal);
+    if (!found) return null;
+
+    const { url, headers, manifest } = found;
+    const server = (found.page && new URL(found.page).searchParams.get('server')) || MAIN_SERVER;
+    if (found.page) link.searchParams.set('server', server); // in riproduzione serve lo stesso file
+    const text = manifest ?? (await http.media(url, { headers: Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value])) }))?.text;
     const master = MasterPlaylist.parse(text, url);
     if (!master) throw new SourceError('playlist di Movy non valida');
-    return { master, headers, url, page };
+    return { master, headers, url, source: { page, link: link.href, server } };
   }
 }

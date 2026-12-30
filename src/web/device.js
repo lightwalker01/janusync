@@ -1,5 +1,5 @@
 import { element, status } from './dom.js';
-import { walk } from './hls.js';
+import { MasterPlaylist, walk } from './hls.js';
 
 const LIMIT = 20_000;
 const FIRST_SYNC = 150_000; // EasyProxy può dover misurare la sincronia
@@ -35,19 +35,34 @@ async function run({ url, original, hls, dual }, report) {
   for (const [name, address] of players) {
     if (!report.isConnected) return; // nel frattempo è stato scelto un altro titolo
     const player = element('video', { controls: true, muted: true, playsInline: true });
-    await row(report, name, () => play(player, address, limit), player);
+    const plays = await row(report, name, () => play(player, address, limit), player);
+    if (!plays && dual) await apart(address, report, limit);
   }
 }
 
-/** Una riga del resoconto, con l'esito di una prova. */
+/** Il video unito non parte: si prova ogni fonte da sola, per sapere quale delle due il player rifiuta. */
+async function apart(address, report, limit) {
+  const master = MasterPlaylist.parse(await read(limit, 'playlist', address).catch(() => ''), address);
+  const [variant] = master?.variants ?? [];
+  if (!variant) return;
+  for (const [name, part] of [['Solo il video', variant.url], ['Solo l\'audio italiano', master.audioUrl(variant)]]) {
+    if (!part || !report.isConnected) return;
+    const player = element('video', { controls: true, muted: true, playsInline: true });
+    await row(report, name, () => play(player, part, limit), player);
+  }
+}
+
+/** Una riga del resoconto, con l'esito di una prova. @returns {Promise<boolean>} */
 async function row(report, name, attempt, ...more) {
   const line = element('div', { className: 'device' }, status('', `${name}: in corso`), ...more);
   const show = (state, text) => line.firstChild.replaceWith(status(state, `${name}: ${text}`));
   report.append(line);
   try {
     show('ok', await attempt());
+    return true;
   } catch (error) {
     show('error', error.message);
+    return false;
   }
 }
 
@@ -84,7 +99,7 @@ function play(player, url, limit) {
       settle(value);
     };
     const timer = setTimeout(() => finish(reject, new Error(`non parte entro ${limit / 1000} s`)), limit);
-    player.ontimeupdate = () => player.currentTime > 0 && finish(resolve, `parte, ${player.videoWidth}x${player.videoHeight}`);
+    player.ontimeupdate = () => player.currentTime > 0 && finish(resolve, player.videoWidth ? `parte, ${player.videoWidth}x${player.videoHeight}` : 'parte');
     player.onerror = () => finish(reject, new Error([MEDIA_ERRORS[player.error?.code] ?? 'errore', player.error?.message].filter(Boolean).join('. ')));
     player.src = url;
     player.play().catch(() => {}); // il motivo arriva da onerror

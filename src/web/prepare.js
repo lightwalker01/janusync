@@ -3,8 +3,8 @@ import { element, status } from './dom.js';
 const POLL = 3000;
 const STATES = { waiting: '', running: '', ok: 'ok', error: 'error' };
 
-/** Misura in anticipo la sincronia di un titolo, così il primo avvio su ogni app è rapido. */
-export function prepareTitle(path, api) {
+/** Misura in anticipo la sincronia di un titolo, così il primo avvio su ogni app è rapido. Alla fine chiama `done`. */
+export function prepareTitle(path, api, done) {
   const button = element('button', { className: 'button', type: 'button', textContent: 'Prepara questo titolo' });
   const report = element('div', { className: 'device' });
   const draw = ({ rows }) => report.replaceChildren(...rows.map(({ name, state, text, seconds }) => status(STATES[state], `${name}: ${text}${seconds ? `, ${seconds} s` : ''}`)));
@@ -19,6 +19,7 @@ export function prepareTitle(path, api) {
         job = await api(`prepare/${path}`);
         draw(job);
       }
+      if (!job.running) await done();
     } catch (error) {
       report.replaceChildren(status('error', error.message));
     } finally {

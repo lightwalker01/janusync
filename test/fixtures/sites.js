@@ -151,9 +151,9 @@ function movy({ pathname }) {
 
 /**
  * EasyProxy: controlla la password, conosce un solo film su Movy e ricorda le sincronie misurate.
- * `measure` decide l'esito di una misura, `asked` raccoglie le coppie ricevute.
+ * `measure` decide l'esito di una misura, `asked` raccoglie le coppie ricevute, `found` cambia la risposta dell'estrattore.
  */
-export function easyProxy({ archive = new Map(), measure = () => ({ status: 'ok', sync: { status: 'ok' } }), asked = [] } = {}) {
+export function easyProxy({ archive = new Map(), measure = () => ({ status: 'ok', sync: { status: 'ok' } }), asked = [], found = {} } = {}) {
   return async (address, { headers, method = 'GET', body }) => {
     const { pathname, searchParams } = new URL(address);
     if (headers['x-api-password'] !== 'segreta-e-lunga') return new Response('{}', { status: 401 });
@@ -172,8 +172,10 @@ export function easyProxy({ archive = new Map(), measure = () => ({ status: 'ok'
       return Response.json(result);
     }
     if (!pathname.endsWith('/extractor/video') || searchParams.get('host') !== 'movy') return new Response('', { status: 404 });
-    if (searchParams.get('d') !== 'https://www.movy.sx/movie/27205') return new Response('Movy: no playable playlist https://api.example/x?seed=1', { status: 500 });
-    return Response.json({ destination_url: MOVY, request_headers: { 'User-Agent': 'movy', Referer: 'https://www.movy.sx/' } });
+    const page = searchParams.get('d').split('?')[0];
+    if (page === 'https://www.movy.sx/movie/555') return Response.json({ error: 'Movy: title not available on any server' }, { status: 404 });
+    if (page !== 'https://www.movy.sx/movie/27205') return new Response('Movy: no playable playlist https://api.example/x?seed=1', { status: 500 });
+    return Response.json({ destination_url: MOVY, request_headers: { 'User-Agent': 'movy', Referer: 'https://www.movy.sx/' }, source_page: `${page}?server=miami`, ...found });
   };
 }
 
