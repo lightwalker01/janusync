@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDecipheriv, createHash } from 'node:crypto';
-import { missing } from './fixtures/sites.js';
 import { ENV, film, open, setup } from './helpers.js';
 
 const BASE = 'https://casa.example/easy';
@@ -34,7 +33,7 @@ test('EasyProxy: un link diretto resta un link, senza playlist', async () => {
   const master = { status: 200, headers: {}, text: '#EXTM3U\n#EXTINF:4,\n0.ts' };
   const page = { status: 200, headers: {}, text: "<script>window.masterPlaylist = { params: { 'token': 'abc' }, url: 'https://vixsrc.to/playlist/7' }</script>" };
   const vixsrc = ({ pathname }) => (pathname.startsWith('/api/') ? { ...page, text: '{"src":"/embed/7"}' } : pathname.startsWith('/embed') ? page : master);
-  const [video] = await setup({ env, sites: { 'vixsrc.to': vixsrc, 'streamingcommunityz.services': () => missing } }).search.one('vixsrc', film());
+  const [video] = await setup({ env, sites: { 'vixsrc.to': vixsrc } }).search.one('vixsrc', film());
   assert.equal(unseal(video.url).d, 'https://vixsrc.to/playlist/7.m3u8?token=abc');
   assert.equal('playlist' in video, false);
 });

@@ -55,19 +55,13 @@ HTML, CSS e JavaScript senza librerie, letti in memoria all'avvio. Caratteri Red
 - **Accesso:** password propria, distinta dalle chiavi dei link. Sessione di 12 ore in un cookie `HttpOnly` e `SameSite=Strict`; dopo 10 errori si attende fino a 10 minuti. Le risposte della pagina non sono leggibili da altri siti.
 - **Prova titolo:** per ogni video apre playlist, chiave e primo pezzo di video e audio, in tre modi: con le intestazioni della fonte (Nuvio, app di Stremio), senza (VLC, Safari) e da un altro sito (Stremio Web). La prova parte dal server: un link valido solo per il suo IP risulta aperto anche se su un altro dispositivo non lo è.
 - **Prova su questo dispositivo:** il browser ripete gli stessi passaggi, poi avvia il video senza audio. Per VixSrc prova due playlist: A, quella con una sola qualità creata da JanuSync, e B, quella originale chiesta dal server. Se parte solo B, il difetto è nella nostra; se non parte nessuna, il link è probabilmente legato all'IP del server. Serve un browser che riproduce HLS da solo, come Safari. Se i video passano da EasyProxy, prova solo quel link.
-- **Note della fonte:** VixSrc riporta cosa dichiara il player sul 1080p e le qualità ottenute con e senza `h=1` e passando da StreamingCommunity.
+- **Note della fonte:** VixSrc riporta cosa dichiara il player sul 1080p e le qualità ottenute con e senza `h=1`.
 
 ## EasyProxy
 
 I link di VixSrc valgono solo per l'IP che li ha chiesti (provato il 29 dicembre 2026: dal server si aprono, da un altro IP rispondono 403). In casa server e dispositivi escono di solito con lo stesso IP; fuori casa il video deve passare dal server.
 
 Con `JANUSYNC_EASYPROXY_URL` e `JANUSYNC_EASYPROXY_PASSWORD` i video delle fonti con `ipBound = true` passano da EasyProxy, che deve uscire con lo stesso IP di JanuSync. Restano la scelta di una sola qualità e il link permanente `/play/…`: cambiano solo gli indirizzi dentro la playlist, cifrati come `?sx=` e validi 24 ore. Non mostrano né la password né la fonte, e non servono più intestazioni particolari. Le altre fonti non cambiano.
-
-## VixSrc e StreamingCommunity
-
-I due siti usano lo stesso player (`src/sources/vixcloud.js`). VixSrc può negare il 1080p; StreamingCommunity può concederlo per lo stesso video. Se VixSrc non offre il 1080p, JanuSync cerca il titolo lì, lo riconosce dall'identificativo TMDB o IMDb e tiene la strada con la qualità più alta. L'attesa in più è di 6 secondi al massimo; se qualcosa non riesce, restano i video di VixSrc.
-
-**Stato:** provato solo con siti simulati. Il dominio di StreamingCommunity cambia spesso: è la costante `COMMUNITY`.
 
 ## Aggiungere una fonte
 
@@ -138,7 +132,7 @@ Differenze volute:
 - Nessuna credenziale di terzi e nessun elenco di domini scaricato da altri.
 - VixSrc: 1080p riconosciuto anche nei film panoramici, qualità migliore per prima.
 - Altadefinizione: nessun risultato se TMDB non conosce il titolo.
-- VixSrc: 1080p cercato anche passando da StreamingCommunity, idea ripresa da EasyStreams.
+- VixSrc: chiedere il 1080p passando da StreamingCommunity, come fa EasyStreams, è stato provato il 30 dicembre 2026 da un server cloud: la strada si apre ma offre le stesse qualità, quindi non è stata tenuta (commit `d1f0bad`).
 - RaiPlay: sottotitoli ufficiali, idea ripresa da EasyStreams.
 - Guardoserie: suggerimenti del sito come ricerca di riserva ed episodio per posizione, come in EasyStreams e MammaMia; letti anche i link Uqload `embed-…`; tolta la vecchia decifratura di Loadm, resta il suo servizio pubblico.
 

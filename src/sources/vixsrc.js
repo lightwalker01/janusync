@@ -1,75 +1,46 @@
-import { setTimeout as wait } from 'node:timers/promises';
 import { MasterPlaylist } from '../lib/hls.js';
 import { firstMatch } from '../lib/text.js';
 import { SourceError, USER_AGENT } from '../net/client.js';
-import { COMMUNITY_HOSTS, communityPlaylist, signedPlaylist, vixEpisode } from './vixcloud.js';
 
 const MAX_VARIANTS = 2;
-const FULL_HD = 1080;
-const COMMUNITY_TIME = 6000;
+const LUPIN = ['96677', 'tt2531336'];
 
-const height = (video) => Number.parseInt(video?.quality, 10) || 0;
-const sizes = ({ variants }) => variants.map((variant) => `${variant.width}x${variant.height}`).join(', ') || 'non dichiarate';
+/** VixSrc divide Lupin in quattro stagioni, TMDB in tre. */
+export function vixEpisode({ id, season, episode }) {
+  if (!LUPIN.includes(id)) return { season, episode };
+  if (season === 1) return episode <= 5 ? { season: 1, episode } : { season: 2, episode: episode - 5 };
+  return { season: season + 1, episode };
+}
+
+/** Indirizzo firmato della playlist, dalla configurazione del player. */
+export function signedPlaylist(html, site) {
+  const start = html.indexOf('window.masterPlaylist');
+  const script = html.slice(start, html.indexOf('</script>', start)).replaceAll('\\/', '/');
+  const params = firstMatch(script, /params['"]?\s*:\s*\{([^}]*)\}/);
+  const address = params && firstMatch(script.replace(params, ''), /\burl['"]?\s*:\s*['"]([^'"]+)/);
+  if (start < 0 || !address) throw new SourceError('il player di VixSrc è cambiato');
+  const url = new URL(address, site);
+  if (!url.pathname.endsWith('.m3u8')) url.pathname = `${url.pathname.replace(/\/$/, '')}.m3u8`;
+  for (const [, name, value] of params.matchAll(/(\w+)['"]?\s*:\s*['"]?([^'",\s]+)/g)) url.searchParams.set(name, value);
+  if (!url.searchParams.has('token')) throw new SourceError('il player di VixSrc è cambiato');
+  if (/canPlayFHD\s*=\s*true/.test(html)) url.searchParams.set('h', '1');
+  return url.href;
+}
 
 export class VixSrc {
   id = 'vixsrc';
   name = 'VixSrc';
   description = 'Film e serie, audio italiano';
   site = 'https://vixsrc.to';
-  hosts = COMMUNITY_HOSTS;
   ipBound = true;
 
-  async find(query, context) {
-    const { http } = context;
-    const html = await this.#page(query, context);
+  async find(query, { http, title }) {
+    const html = await this.#page(query, { http, title });
     if (html === null) return [];
-    const videos = await this.#videos({ url: signedPlaylist(html, http.site), referer: `${http.site}/` }, http);
-    if (height(videos[0]) >= FULL_HD) return videos;
-    const others = await Promise.race([this.#community(query, context), wait(COMMUNITY_TIME, [], { ref: false })]);
-    return height(others[0]) > height(videos[0]) ? others : videos;
-  }
+    const url = signedPlaylist(html, http.site);
+    const headers = { 'User-Agent': USER_AGENT, Referer: `${http.site}/`, Origin: http.site };
+    const master = await this.#master(url, http);
 
-  /** Per la prova di un titolo: perché manca il 1080p. */
-  async inspect(query, context) {
-    const html = await this.#page(query, context);
-    if (html === null) return [];
-    const { http } = context;
-    const referer = `${http.site}/`;
-    const qualities = async (open) => {
-      try {
-        return sizes(await this.#master(await open(), http));
-      } catch (error) {
-        if (error instanceof SourceError) return error.message;
-        throw error;
-      }
-    };
-    const asked = (fhd) => () => {
-      const url = new URL(signedPlaylist(html, http.site));
-      url.searchParams.delete('h');
-      if (fhd) url.searchParams.set('h', '1');
-      return { url: url.href, referer };
-    };
-    const [plain, full, community] = await Promise.all([asked(false), asked(true), () => communityPlaylist(query, context)].map(qualities));
-    return [
-      `Il player dichiara: ${firstMatch(html, /(canPlayFHD[^;,<\n]{0,40})/)?.trim() ?? 'canPlayFHD assente'}`,
-      `Qualità senza h=1: ${plain}`, `Qualità con h=1: ${full}`, `Passando da StreamingCommunity: ${community}`,
-    ];
-  }
-
-  /** È un di più: se questa strada non riesce restano i video di VixSrc. */
-  async #community(query, context) {
-    try {
-      return await this.#videos(await communityPlaylist(query, context), context.http);
-    } catch (error) {
-      if (error instanceof SourceError) return [];
-      throw error;
-    }
-  }
-
-  async #videos(playlist, http) {
-    const master = await this.#master(playlist, http);
-    const { url, referer } = playlist;
-    const headers = { 'User-Agent': USER_AGENT, Referer: referer, Origin: new URL(referer).origin };
     const tracks = { audio: master.languages('AUDIO'), subtitles: master.languages('SUBTITLES') };
     if (!master.variants.length) return [{ container: 'hls', url, headers, quality: '', ...tracks }];
     const best = [...new Map(master.variants.toReversed().map((v) => [v.quality, v])).values()].reverse().slice(0, MAX_VARIANTS);
@@ -79,14 +50,38 @@ export class VixSrc {
     }));
   }
 
+  /** Per la prova di un titolo: cosa dichiara il player sul 1080p e cosa cambia chiedendolo comunque. */
+  async inspect(query, context) {
+    const html = await this.#page(query, context);
+    if (html === null) return [];
+    const { http } = context;
+    const qualities = async (fhd) => {
+      const url = new URL(signedPlaylist(html, http.site));
+      url.searchParams.delete('h');
+      if (fhd) url.searchParams.set('h', '1');
+      try {
+        const { variants } = await this.#master(url.href, http);
+        return variants.map(({ width, height }) => `${width}x${height}`).join(', ') || 'non dichiarate';
+      } catch (error) {
+        if (error instanceof SourceError) return error.message;
+        throw error;
+      }
+    };
+    const [without, asked] = await Promise.all([qualities(false), qualities(true)]);
+    return [
+      `Il player dichiara: ${firstMatch(html, /(canPlayFHD[^;,<\n]{0,40})/)?.trim() ?? 'canPlayFHD assente'}`,
+      `Qualità senza h=1: ${without}`, `Qualità con h=1: ${asked}`,
+    ];
+  }
+
   /** Pagina del player, o null se il titolo non c'è. */
   async #page(query, { http, title }) {
     const player = await this.#player(query, http) ?? await this.#player(await this.#otherId(query, title), http);
     return player ? http.text(player, { headers: { referer: `${http.site}/` } }) : null;
   }
 
-  async #master({ url, referer }, http) {
-    const master = MasterPlaylist.parse(await http.text(url, { headers: { referer, origin: new URL(referer).origin } }), url);
+  async #master(url, http) {
+    const master = MasterPlaylist.parse(await http.text(url, { headers: { referer: `${http.site}/`, origin: http.site } }), url);
     if (!master) throw new SourceError('playlist di VixSrc non valida');
     return master;
   }

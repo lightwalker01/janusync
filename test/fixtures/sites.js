@@ -77,31 +77,6 @@ export const limitedVixsrc = (url, request) => {
   return { ...answer, text: answer.text.replace('canPlayFHD = true', 'canPlayFHD = false') };
 };
 
-const community = (props) => page(`<div id="app" data-page="${JSON.stringify({ props }).replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></div>`);
-const COMMUNITY_TITLES = {
-  '/it/titles/11-inception-il-gioco': { title: { id: 11, tmdb_id: 999, imdb_id: null } },
-  '/it/titles/12-inception': { title: { id: 12, tmdb_id: 27205, imdb_id: 'tt1375666' } },
-  '/it/titles/13-breaking-bad/season-1': { title: { id: 13, tmdb_id: null, imdb_id: 'tt0903747' }, loadedSeason: { number: 1, episodes: [{ id: 501, number: 1 }, { id: 502, number: 2 }] } },
-};
-COMMUNITY_TITLES['/it/titles/14-lamica'] = { title: { id: 14, tmdb_id: null, imdb_id: null } };
-export function streamingcommunity({ pathname, searchParams }) {
-  const text = searchParams.get('q');
-  if (text === 'Inception') return community({ titles: [{ id: 11, slug: 'inception-il-gioco', name: 'Inception "il gioco"' }, { id: 12, slug: 'inception', name: 'Inception' }] });
-  if (text === 'Breaking Bad') return community({ titles: [{ id: 13, slug: 'breaking-bad', name: 'Breaking Bad' }] });
-  if (text === "L'amica") return community({ titles: [{ id: 14, slug: 'lamica', name: "L'amica" }] });
-  if (text) return community({ titles: [] });
-  if (COMMUNITY_TITLES[pathname]) return community(COMMUNITY_TITLES[pathname]);
-  const frame = { '/it/iframe/12': 'film', '/it/iframe/13?episode_id=502': 'episodio' }[`${pathname}${searchParams.has('episode_id') ? `?episode_id=${searchParams.get('episode_id')}` : ''}`];
-  return frame ? page(`<iframe class="w-full" src="https://vixcloud.cc/embed/${frame}?token=t&amp;canPlayFHD=1&amp;scz=1&amp;lang=it"></iframe>`) : missing;
-}
-function vixcloud({ pathname, searchParams }) {
-  if (pathname.startsWith('/embed/')) return page(`<script>window.masterPlaylist = { params: { 'token': 'sc', 'expires': '9' }, url: 'https://vixcloud.cc/playlist/${pathname.slice(7)}' }; window.canPlayFHD = false</script>`);
-  const allowed = ['h', 'scz'].every((name) => searchParams.get(name) === '1') && searchParams.get('token') === 'sc';
-  if (!allowed) return { status: 403, headers: {}, text: '' };
-  return m3u8('#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Italian",LANGUAGE="ita",URI="/playlist/1?rendition=ita"',
-    ...variant(1920, 1080, 4500000, '/playlist/1?rendition=1080p', ',AUDIO="audio"'), ...variant(1280, 720, 1800000, '/playlist/1?rendition=720p', ',AUDIO="audio"'));
-}
-
 const card = (path, name, poster, year) => `<div data-movie-id="1" class="ml-item">
   <a href="https://guardoseries.autos/${path}/" data-url="" class="ml-mask jt" oldtitle="${name}" title=""><img data-original="https://image.tmdb.org/t/p/w185/${poster}.jpg" class="lazy" alt="${name}"/><span class="mli-info"><h2>${name}</h2></span></a>
   <div class="jt-info"><a href="https://guardoseries.autos/release-year/${year}/" rel="tag">${year}</a></div></div>`;
@@ -172,7 +147,7 @@ function raiplay({ pathname }, { body }) {
 export function fakeInternet(overrides = {}) {
   const calls = [];
   const sites = {
-    'api.themoviedb.org': tmdb, 'vixsrc.to': vixsrc, 'streamingcommunityz.services': streamingcommunity, 'vixcloud.cc': vixcloud, 'guardoseries.autos': guardoserie, 'uqload.vc': uqload, 'www.raiplay.it': raiplay,
+    'api.themoviedb.org': tmdb, 'vixsrc.to': vixsrc, 'guardoseries.autos': guardoserie, 'uqload.vc': uqload, 'www.raiplay.it': raiplay,
     'loadm.cam': () => json({ url: 'https://s9.loadm-cdn.example.net/film/master.m3u8' }),
     's7.video-cdn.example.org': () => m3u8(...variant(1280, 720, 3000000, 'v.m3u8')),
     's9.loadm-cdn.example.net': () => m3u8(...variant(1920, 1080, 6000000, 'v.m3u8')),
