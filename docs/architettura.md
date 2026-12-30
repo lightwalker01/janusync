@@ -41,7 +41,7 @@ Quelli per le app iniziano con `/<chiave>`:
 | `/manifest.json`, `/stream/<movie o series>/<id>.json` | Addon |
 | `/nuvio/manifest.json`, `/nuvio/<fonte>.js` | Plugin |
 | `/nuvio/<fonte>/movie/<id>.json`, `/nuvio/<fonte>/tv/<id>/<s>/<e>.json` | Risultati di una fonte per il plugin |
-| `/play/<fonte>/…/<qualità>.m3u8` | Playlist con una sola qualità |
+| `/play/<fonte>/…/<qualità>.m3u8` | Playlist con una sola qualità; con `-ita` rimanda a EasyProxy, che unisce due fonti |
 
 Gli altri sono `/health` e la pagina di amministrazione: `/`, `/web/…` e `/api/…`.
 

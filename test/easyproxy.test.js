@@ -46,7 +46,7 @@ test('EasyProxy: nell\'addon cambiano solo VixSrc e GanDual', async () => {
   const streams = all.filter(({ name }) => !name.includes('GanDual'));
   assert.deepEqual(all.slice(0, 2).map(({ name }) => name), ['JanuSync\nGanDual Movy 2160p', 'JanuSync\nVixSrc 1080p'], 'GanDual per primo, solo dove migliora VixSrc');
   const play = await fetch(all[0].url, { redirect: 'manual' });
-  assert.equal(all[0].url, `${app.base}/play/gandual/movie/tt1375666/2160p.m3u8`);
+  assert.equal(all[0].url, `${app.base}/play/gandual/movie/tt1375666/2160p-ita.m3u8`);
   assert.deepEqual([play.status, play.headers.get('access-control-allow-origin')], [302, '*']);
   assert.ok(unseal(play.headers.get('location'), '/dual/manifest.m3u8').d);
   assert.equal(streams[0].url, `${app.base}/play/vixsrc/movie/tt1375666/1080p.m3u8`);
@@ -106,6 +106,19 @@ test('GanDual: senza audio italiano, o se la misura è già fallita, c\'è la ve
 
   const failed = await setup({ env, sites: limited, extractor: easyProxy({ archive: new Map([[2160, 'incompatible']]) }) }).search.one('gandual', film());
   assert.deepEqual(failed.map(({ quality, audio }) => [quality, audio[0]]), [['2160p', 'ITA'], ['1080p', 'ITA'], ['2160p', 'originale']]);
+});
+
+test('GanDual: dopo una misura fallita, versione italiana e originale hanno link diversi', async () => {
+  const app = await open({ env, extractor: easyProxy({ archive: new Map([[2160, 'incompatible']]) }) });
+  const { streams } = await (await fetch(`${app.base}/stream/movie/tt1375666.json`)).json();
+  const [italian, original] = streams;
+  assert.deepEqual([italian.name, original.name], ['JanuSync\nGanDual Movy 2160p', 'JanuSync\nGanDual Movy 2160p (originale)']);
+  assert.notEqual(italian.behaviorHints.bingeGroup, original.behaviorHints.bingeGroup);
+  assert.equal((await fetch(italian.url, { redirect: 'manual' })).status, 302);
+  const played = await fetch(original.url, { redirect: 'manual' });
+  assert.equal(played.status, 200);
+  assert.match(await played.text(), /RESOLUTION=3840x1600/);
+  app.close();
 });
 
 test('GanDual: prova di un titolo', async () => {
