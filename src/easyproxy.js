@@ -2,7 +2,7 @@ import { createCipheriv, createHash, randomBytes } from 'node:crypto';
 import { mapUrls } from './lib/hls.js';
 import { SourceError } from './net/client.js';
 
-const DAY_S = 24 * 3600;
+const VALIDITY_S = 24 * 3600;
 const PURPOSE = 'easyproxy-state-v1:proxy-url-v1:';
 const STATE_TIME = 4000;
 const MEASURE_TIME = 180_000;
@@ -43,11 +43,8 @@ export class EasyProxy {
     return { url, headers };
   }
 
-  /**
-   * Link che unisce il video di una fonte e l'audio di un'altra (DUAL). La prima apertura può dover misurare lo sfasamento.
-   * Contiene solo le pagine dei titoli, che non scadono: per questo dura più degli altri.
-   */
-  dual(pair) { return this.#sealed('/dual/manifest.m3u8', [['d', encode(pair)]], 30 * DAY_S); }
+  /** Link che unisce il video di una fonte e l'audio di un'altra (DUAL). La prima apertura può dover misurare lo sfasamento. */
+  dual(pair) { return this.#sealed('/dual/manifest.m3u8', [['d', encode(pair)]]); }
 
   /**
    * Lo sfasamento della coppia è già in archivio? Tempo massimo breve: è solo un'informazione in più.
@@ -98,7 +95,7 @@ export class EasyProxy {
   static #reason(answer) {
     if (/^\s*</.test(answer)) return '';
     const text = /"(?:error|detail)"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(answer)?.[1] ?? answer;
-    return text.replace(/https?:\/\/\S+/g, 'link').replace(/\s+/g, ' ').slice(0, 120);
+    return text.replace(/https?:\/\/\S+/g, 'link').replace(/\s+/g, ' ').slice(0, 200);
   }
 
   /** Il link è già quello finale (`direct_hls`), chiesto da questo stesso IP: WARP lo cambierebbe. */
@@ -107,13 +104,13 @@ export class EasyProxy {
     return this.#sealed('/proxy/hls/manifest.m3u8', query);
   }
 
-  #sealed(path, query, validity = DAY_S) { return `${this.#base}${path}?sx=${this.#seal(query, validity)}`; }
+  #sealed(path, query) { return `${this.#base}${path}?sx=${this.#seal(query)}`; }
 
   /** Formato di `services/sealed_urls.py`: il link non mostra né la password né la fonte e apre solo quel video. */
-  #seal(query, validity) {
+  #seal(query) {
     const nonce = randomBytes(16);
     const cipher = createCipheriv('aes-256-gcm', this.#key, nonce);
-    const text = JSON.stringify({ q: query, exp: Math.floor(Date.now() / 1000) + validity });
+    const text = JSON.stringify({ q: query, exp: Math.floor(Date.now() / 1000) + VALIDITY_S });
     const sealed = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
     return Buffer.concat([nonce, cipher.getAuthTag(), sealed]).toString('base64url');
   }

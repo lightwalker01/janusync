@@ -101,7 +101,9 @@ export class App {
     const quality = rest.pop()?.replace(/\.m3u8$/, '');
     const query = Query.create(...rest);
     const videos = query ? await this.#search.one(id, query) : [];
-    const video = videos.find((candidate) => candidate.playlist && candidate.quality === quality);
+    const video = videos.find((candidate) => (candidate.target || candidate.playlist) && candidate.quality === quality);
+    // Due fonti unite: la playlist la prepara EasyProxy, qui si manda a un suo link appena creato.
+    if (video?.target) return { ...text('', 'text/plain; charset=utf-8'), status: 302, headers: { ...OPEN, Location: video.target } };
     return video ? text(video.playlist, 'application/vnd.apple.mpegurl') : NOT_FOUND;
   }
 

@@ -72,7 +72,7 @@ Unisce il video di Movy, fino al 4K, e l'audio italiano di VixSrc. Il lavoro lo 
 
 1. L'estrattore `movy` di EasyProxy dà la playlist (`EasyProxy.extract`), JanuSync tiene le due qualità migliori.
 2. L'audio italiano si cerca con la fonte VixSrc, anche se spenta nell'elenco, riusando la sua ricerca.
-3. Con l'italiano, ogni qualità è un link `/dual/manifest.m3u8?sx=`, valido 30 giorni: contiene solo le pagine dei due titoli. Senza, resta il video con l'audio originale.
+3. Con l'italiano, `/play/…` manda a un link `/dual/manifest.m3u8?sx=` appena creato, con la pagina di Movy e il link audio firmato. L'audio lo trova JanuSync e non l'estrattore `vixsrc` di EasyProxy: da Codespaces quello è fermato da Cloudflare (30 dicembre 2026). Senza, resta il video con l'audio originale.
 
 EasyProxy archivia ogni misura su un servizio esterno, `dualdb.realbestia.com`, configurabile con la sua variabile `DUAL_OFFSET_URL`. La chiave comprende titolo, **qualità** e audio, quindi 4K e 1080p si misurano separatamente. `media_key`, `video_fingerprint` e `resolution` sono calcolati come in `services/proxy_dual.py`: se cambiano, le misure già fatte non si ritrovano.
 
@@ -107,7 +107,7 @@ export class Esempio {
 ```
 
 - `find` restituisce un elenco vuoto se il titolo non c'è. Se il sito rifiuta o cambia, lancia `SourceError`: nel registro i due casi restano distinti.
-- Campi di un video: `container`, `url` oppure `playlist` (testo), `quality`, `audio`; facoltativi `pair` (due fonti unite da EasyProxy, `url` è già il link finale), `headers`, `subtitles` (lingue), `subtitleFiles` (sottotitoli in file separati), `codecs`, `bitrate`, `size`, `player`, `note`.
+- Campi di un video: `container`, `url` oppure `playlist` (testo), `quality`, `audio`; facoltativi `pair` (due fonti unite da EasyProxy, con `target`, il link a cui mandare il player), `headers`, `subtitles` (lingue), `subtitleFiles` (sottotitoli in file separati), `codecs`, `bitrate`, `size`, `player`, `note`.
 - Facoltativo: `original`, la playlist da cui è ricavata `playlist`, usata solo nelle prove. Il metodo `inspect(query, { http, title })` restituisce righe di testo da mostrare in "Prova titolo".
 - `ipBound = true` nella classe, se i link valgono solo per l'IP del server.
 - `needsEasyProxy = true`, se la fonte funziona solo con EasyProxy: si riceve come `easyproxy` in `find` e `inspect`.

@@ -45,6 +45,10 @@ test('EasyProxy: nell\'addon cambiano solo VixSrc e GanDual', async () => {
   const all = (await (await fetch(`${app.base}/stream/movie/tt1375666.json`)).json()).streams;
   const streams = all.filter(({ name }) => !name.includes('GanDual'));
   assert.deepEqual(all.slice(0, 2).map(({ name }) => name), ['JanuSync\nGanDual Movy 2160p', 'JanuSync\nGanDual Movy 1080p'], 'per primo');
+  const play = await fetch(all[0].url, { redirect: 'manual' });
+  assert.equal(all[0].url, `${app.base}/play/gandual/movie/tt1375666/2160p.m3u8`);
+  assert.deepEqual([play.status, play.headers.get('access-control-allow-origin')], [302, '*']);
+  assert.ok(unseal(play.headers.get('location'), '/dual/manifest.m3u8').d);
   assert.equal(streams[0].url, `${app.base}/play/vixsrc/movie/tt1375666/1080p.m3u8`);
   assert.equal(streams[0].behaviorHints.proxyHeaders, undefined, 'le intestazioni le aggiunge EasyProxy');
   assert.match(streams[0].description, /Tramite EasyProxy$/);
@@ -77,14 +81,16 @@ test('GanDual: 4K e 1080p con l\'audio italiano, in un link che apre solo quella
   const videos = await search.one('gandual', film('tt1375666'));
   assert.deepEqual(videos.map(({ quality, audio, note }) => [quality, audio, note]), [
     ['2160p', ['ITA'], 'Sincronia pronta'], ['1080p', ['ITA'], 'Sincronia da misurare: primo avvio lento']]);
-  const { exp, d } = unseal(videos[1].url, '/dual/manifest.m3u8');
+  const { exp, d } = unseal(videos[1].target, '/dual/manifest.m3u8');
   // Valori calcolati come `_stable_spec_id` di EasyProxy: se cambiano, le sincronie già misurate non si ritrovano.
-  assert.deepEqual(JSON.parse(Buffer.from(d, 'base64url')), {
+  const { audio, ...pair } = JSON.parse(Buffer.from(d, 'base64url'));
+  assert.match(audio.url, /^https:\/\/vixsrc\.to\/playlist\/.+token=/, 'link già firmato, senza l\'estrattore di EasyProxy');
+  assert.deepEqual([audio.headers.Referer, audio.warp, audio.extractor], ['https://vixsrc.to/', 'off', undefined]);
+  assert.deepEqual(pair, {
     video: { extractor: 'movy', d: 'https://www.movy.sx/movie/27205', warp: 'off' },
-    audio: { extractor: 'vixsrc', d: 'https://vixsrc.to/movie/27205', warp: 'off' },
     audio_lang: 'ita', resolution: 800, media_key: 'b1c043bc8444b8a632cbe80a', video_fingerprint: 'c47ae101319660dd6478',
   });
-  assert.ok(Math.abs(exp - Date.now() / 1000 - 30 * 86_400) < 60);
+  assert.ok(Math.abs(exp - Date.now() / 1000 - 86_400) < 60);
   assert.doesNotMatch(log.join(), new RegExp(PASSWORD));
 });
 
@@ -151,7 +157,7 @@ test('EasyProxy: le richieste del server usano l\'indirizzo interno, i link quel
   const extractor = (address, options) => { addresses.push(address); return easyProxy()(address, options); };
   const [video] = await setup({ env: { ...env, JANUSYNC_EASYPROXY_INTERNAL_URL: 'http://easyproxy:7860' }, extractor }).search.one('gandual', film());
   assert.ok(addresses.length === 3 && addresses.every((address) => address.startsWith('http://easyproxy:7860/')));
-  assert.ok(video.url.startsWith(`${BASE}/dual/`));
+  assert.ok(video.target.startsWith(`${BASE}/dual/`));
 });
 
 test('GanDual: assente senza EasyProxy, e un errore dice cosa non va', async () => {
