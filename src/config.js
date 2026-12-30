@@ -35,14 +35,15 @@ export class Config {
     this.#password = password;
     this.password = env.JANUSYNC_PASSWORD || password;
     this.tmdbKey = env.TMDB_API_KEY ?? '';
-    const { JANUSYNC_EASYPROXY_URL: url, JANUSYNC_EASYPROXY_PASSWORD: secret } = env;
+    const { JANUSYNC_EASYPROXY_URL: url, JANUSYNC_EASYPROXY_PASSWORD: secret, JANUSYNC_EASYPROXY_INTERNAL_URL: internal } = env;
     if (Boolean(url) !== Boolean(secret)) throw new Error('per usare EasyProxy servono sia JANUSYNC_EASYPROXY_URL sia JANUSYNC_EASYPROXY_PASSWORD');
-    this.easyproxy = url ? { url, password: secret } : null;
+    this.easyproxy = url ? { url, internal: internal || url, password: secret } : null;
     this.cookies = { altadefinizione: env.JANUSYNC_ADS_COOKIE ?? '' };
-    // Ordine scelto dall'utente; le fonti nuove si aggiungono in fondo.
-    const known = saved.filter(({ id }) => sources.some((source) => source.id === id));
-    const added = sources.filter(({ id }) => !known.some((entry) => entry.id === id)).map(({ id }) => ({ id, enabled: true }));
-    this.sources = [...known, ...added];
+    // Ordine scelto dall'utente; le fonti nuove entrano nella loro posizione predefinita.
+    this.sources = saved.filter(({ id }) => sources.some((source) => source.id === id));
+    for (const [position, { id }] of sources.entries()) {
+      if (!this.sources.some((entry) => entry.id === id)) this.sources.splice(position, 0, { id, enabled: true });
+    }
   }
 
   /** Scrive un file nuovo e poi lo scambia: un'interruzione non lascia impostazioni a metà. */

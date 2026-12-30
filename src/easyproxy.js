@@ -2,19 +2,29 @@ import { createCipheriv, createHash, randomBytes } from 'node:crypto';
 import { mapUrls } from './lib/hls.js';
 import { SourceError } from './net/client.js';
 
-const VALIDITY_S = 24 * 3600;
+const DAY_S = 24 * 3600;
 const PURPOSE = 'easyproxy-state-v1:proxy-url-v1:';
+const STATE_TIME = 4000;
+const MEASURE_TIME = 180_000;
+
+const trim = (url) => new URL(url).href.replace(/\/+$/, '');
+const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
 
 /** EasyProxy dell'utente: fa passare i video che valgono solo per l'IP del server e trova i link con i suoi estrattori. */
 export class EasyProxy {
   #base;
+  #internal;
   #key;
   #password;
   #fetch;
 
-  /** @param {object} options `fetch` si cambia solo nei test. L'indirizzo lo sceglie l'utente: può essere nella rete di casa */
-  constructor({ url, password, fetch = globalThis.fetch }) {
-    this.#base = new URL(url).href.replace(/\/+$/, '');
+  /**
+   * Gli indirizzi li sceglie l'utente: possono essere nella rete di casa. `fetch` si cambia solo nei test.
+   * @param {object} options `url` finisce nei link per i player, `internal` serve alle richieste di questo server
+   */
+  constructor({ url, internal = url, password, fetch = globalThis.fetch }) {
+    this.#base = trim(url);
+    this.#internal = trim(internal);
     this.#password = password;
     this.#fetch = fetch;
     this.#key = createHash('sha256').update(PURPOSE + password).digest();
@@ -28,20 +38,57 @@ export class EasyProxy {
 
   /** Link del video di una pagina, chiesto dallo stesso IP che poi lo aprirà. @returns {Promise<{url: string, headers: object}>} */
   async extract(host, page, signal) {
-    const address = `${this.#base}/extractor/video?${new URLSearchParams({ host, d: page, warp: 'off' })}`;
+    const { destination_url: url, request_headers: headers = {} } = await this.#ask(`/extractor/video?${new URLSearchParams({ host, d: page, warp: 'off' })}`, `estrattore ${host}`, { signal });
+    if (!URL.canParse(url)) throw new SourceError('EasyProxy: risposta non valida');
+    return { url, headers };
+  }
+
+  /**
+   * Link che unisce il video di una fonte e l'audio di un'altra (DUAL). La prima apertura può dover misurare lo sfasamento.
+   * Contiene solo le pagine dei titoli, che non scadono: per questo dura più degli altri.
+   */
+  dual(pair) { return this.#sealed('/dual/manifest.m3u8', [['d', encode(pair)]], 30 * DAY_S); }
+
+  /**
+   * Lo sfasamento della coppia è già in archivio? Tempo massimo breve: è solo un'informazione in più.
+   * @returns {Promise<'ready'|'missing'|'failed'|'unknown'>}
+   */
+  async syncState(pair) {
+    try {
+      // EasyProxy ricorda la risposta per 30 secondi: `at` la rende sempre nuova.
+      const { offset, exact } = await this.#ask('/dual/cache/status', 'sincronia', { signal: AbortSignal.timeout(STATE_TIME), body: { d: encode({ ...pair, at: Date.now() }) } });
+      if (!exact) return 'unknown';
+      if (offset.cached) return 'ready';
+      return offset.status ? 'failed' : 'missing';
+    } catch (error) {
+      if (error instanceof SourceError) return 'unknown';
+      throw error;
+    }
+  }
+
+  /** Misura lo sfasamento senza riprodurre nulla. @returns {Promise<{known: boolean}>} `known` se era già in archivio */
+  async measure(pair) {
+    const { sync } = await this.#ask('/dual/sync/links', 'misura', { signal: AbortSignal.timeout(MEASURE_TIME), body: pair });
+    return { known: Boolean(sync?.cached) };
+  }
+
+  /** @throws {SourceError} con un messaggio leggibile, che non contiene la password */
+  async #ask(path, what, { signal, body }) {
     let response;
     let answer;
     try {
-      response = await this.#fetch(address, { headers: { 'x-api-password': this.#password }, redirect: 'manual', signal });
+      response = await this.#fetch(this.#internal + path, {
+        redirect: 'manual', signal, headers: { 'x-api-password': this.#password, ...(body && { 'content-type': 'application/json' }) },
+        ...(body && { method: 'POST', body: JSON.stringify(body) }),
+      });
       answer = await response.text();
     } catch (error) {
-      throw new SourceError(`EasyProxy non risponde: ${signal?.aborted ? 'tempo scaduto' : error.cause?.code || error.message}`);
+      throw new SourceError(`EasyProxy non risponde: ${signal.aborted ? 'tempo scaduto' : error.cause?.code || error.message}`);
     }
     if (response.status === 401) throw new SourceError('EasyProxy: password non valida');
-    if (response.status !== 200) throw new SourceError(`EasyProxy, estrattore ${host}: HTTP ${response.status} ${EasyProxy.#reason(answer)}`.trim());
+    if (response.status !== 200) throw new SourceError(`EasyProxy, ${what}: HTTP ${response.status} ${EasyProxy.#reason(answer)}`.trim());
     try {
-      const { destination_url: url, request_headers: headers = {} } = JSON.parse(answer);
-      return { url: new URL(url).href, headers };
+      return JSON.parse(answer);
     } catch {
       throw new SourceError('EasyProxy: risposta non valida');
     }
@@ -50,21 +97,23 @@ export class EasyProxy {
   /** Motivo di un errore, senza riportare intere pagine. */
   static #reason(answer) {
     if (/^\s*</.test(answer)) return '';
-    const text = /^\s*\{\s*"(?:error|detail)"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(answer)?.[1] ?? answer;
+    const text = /"(?:error|detail)"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(answer)?.[1] ?? answer;
     return text.replace(/https?:\/\/\S+/g, 'link').replace(/\s+/g, ' ').slice(0, 120);
   }
 
   /** Il link è già quello finale (`direct_hls`), chiesto da questo stesso IP: WARP lo cambierebbe. */
   #link(target, headers = {}) {
     const query = [['d', target], ['direct_hls', '1'], ['warp', 'off'], ...Object.entries(headers).map(([name, value]) => [`h_${name}`, value])];
-    return `${this.#base}/proxy/hls/manifest.m3u8?sx=${this.#seal(query)}`;
+    return this.#sealed('/proxy/hls/manifest.m3u8', query);
   }
 
+  #sealed(path, query, validity = DAY_S) { return `${this.#base}${path}?sx=${this.#seal(query, validity)}`; }
+
   /** Formato di `services/sealed_urls.py`: il link non mostra né la password né la fonte e apre solo quel video. */
-  #seal(query) {
+  #seal(query, validity) {
     const nonce = randomBytes(16);
     const cipher = createCipheriv('aes-256-gcm', this.#key, nonce);
-    const text = JSON.stringify({ q: query, exp: Math.floor(Date.now() / 1000) + VALIDITY_S });
+    const text = JSON.stringify({ q: query, exp: Math.floor(Date.now() / 1000) + validity });
     const sealed = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
     return Buffer.concat([nonce, cipher.getAuthTag(), sealed]).toString('base64url');
   }

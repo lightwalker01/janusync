@@ -5,7 +5,7 @@ import { Query } from '../src/query.js';
 import { Search } from '../src/search.js';
 import { SOURCES } from '../src/sources/index.js';
 import { Tmdb } from '../src/tmdb.js';
-import { fakeEasyProxy, fakeInternet } from './fixtures/sites.js';
+import { easyProxy, fakeInternet } from './fixtures/sites.js';
 
 export const KEY = 'a'.repeat(40);
 export const ENV = { TMDB_API_KEY: '0123456789abcdef0123456789abcdef', JANUSYNC_ADS_COOKIE: 'sid=mio' };
@@ -13,7 +13,7 @@ export const film = (id = '27205') => Query.create('movie', id);
 export const episode = (id, season, number) => Query.create('tv', id, String(season), String(number));
 
 /** JanuSync completo tranne il server, collegato ai siti simulati. */
-export function setup({ sites, env = ENV, saved = {}, sources = SOURCES, extractor = fakeEasyProxy, ...options } = {}) {
+export function setup({ sites, env = ENV, saved = {}, sources = SOURCES, extractor = easyProxy(), ...options } = {}) {
   const net = fakeInternet(sites);
   const config = new Config('/non/usato', { keys: [{ name: 'Prova', value: KEY }], ...saved }, sources, env);
   const tmdb = new Tmdb({ key: config.tmdbKey, transport: net });

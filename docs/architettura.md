@@ -22,7 +22,8 @@ flowchart LR
 | `src/config.js` | Impostazioni in `config.json` |
 | `src/query.js` | Titolo richiesto: tipo, ID, stagione, episodio |
 | `src/search.js` | Fonti in parallelo, tempi massimi, risultati condivisi, registro |
-| `src/easyproxy.js` | Link cifrati per far passare un video da EasyProxy |
+| `src/easyproxy.js` | Tutto ciò che si chiede a EasyProxy: link cifrati, estrattori, misura della sincronia |
+| `src/preparation.js` | Lavori lunghi avviati dalla pagina e loro avanzamento |
 | `src/probe.js` | Apre un video dal server, come farebbero i diversi player |
 | `src/web/device.js` | Apre un video dal dispositivo che mostra la pagina |
 | `src/tmdb.js` | Dati del titolo, letti una volta per tutte le fonti |
@@ -53,7 +54,7 @@ Le playlist non vengono conservate: `/play` ripete la ricerca, o usa quella dell
 HTML, CSS e JavaScript senza librerie, letti in memoria all'avvio. Caratteri Red Hat inclusi (licenza in `src/web/fonts/OFL.txt`): la pagina contatta altri siti solo con la prova sul dispositivo. Il codice arriva sempre e solo da JanuSync.
 
 - **Accesso:** password propria, distinta dalle chiavi dei link. Sessione di 12 ore in un cookie `HttpOnly` e `SameSite=Strict`; dopo 10 errori si attende fino a 10 minuti. Le risposte della pagina non sono leggibili da altri siti.
-- **Prova titolo:** per ogni video apre playlist, chiave e primo pezzo di video e audio, in tre modi: con le intestazioni della fonte (Nuvio, app di Stremio), senza (VLC, Safari) e da un altro sito (Stremio Web). La prova parte dal server: un link valido solo per il suo IP risulta aperto anche se su un altro dispositivo non lo è.
+- **Prova titolo:** per ogni video apre playlist, chiave e primo pezzo di video e audio, in tre modi: con le intestazioni della fonte (Nuvio, app di Stremio), senza (VLC, Safari) e da un altro sito (Stremio Web). La prova parte dal server: un link valido solo per il suo IP risulta aperto anche se su un altro dispositivo non lo è. Se il video passa da EasyProxy, dal server si controlla solo che la fonte risponda; se unisce due fonti, si prova solo dal dispositivo.
 - **Prova su questo dispositivo:** il browser ripete gli stessi passaggi, poi avvia il video senza audio. Per VixSrc prova due playlist: A, quella con una sola qualità creata da JanuSync, e B, quella originale chiesta dal server. Se parte solo B, il difetto è nella nostra; se non parte nessuna, il link è probabilmente legato all'IP del server. Serve un browser che riproduce HLS da solo, come Safari. Se i video passano da EasyProxy, prova solo quel link.
 - **Note della fonte:** VixSrc riporta cosa dichiara il player sul 1080p e le qualità ottenute con e senza `h=1`.
 
@@ -63,11 +64,28 @@ I link di VixSrc valgono solo per l'IP che li ha chiesti (provato il 29 dicembre
 
 Con `JANUSYNC_EASYPROXY_URL` e `JANUSYNC_EASYPROXY_PASSWORD` i video delle fonti con `ipBound = true` passano da EasyProxy, che deve uscire con lo stesso IP di JanuSync. Restano la scelta di una sola qualità e il link permanente `/play/…`: cambiano solo gli indirizzi dentro la playlist, cifrati come `?sx=` e validi 24 ore. Non mostrano né la password né la fonte, e non servono più intestazioni particolari. Le altre fonti non cambiano.
 
+`JANUSYNC_EASYPROXY_INTERNAL_URL`, facoltativo, è l'indirizzo usato dalle richieste di JanuSync quando è diverso da quello dei player: evita di passare da un proxy pubblico, che potrebbe chiudere le misure più lunghe. Gli indirizzi di EasyProxy sono gli unici che JanuSync contatta anche nella rete di casa, perché li sceglie l'utente. La password viaggia in un'intestazione e non finisce nei messaggi di errore.
+
 ## GanDual Movy
 
-**Stato: misura.** Mostra i video di Movy con il solo audio originale, per sapere quali qualità offre davvero. L'audio italiano unito al video arriva nel passo successivo.
+Unisce il video di Movy, fino al 4K, e l'audio italiano di VixSrc. Il lavoro lo fa la funzione DUAL di EasyProxy: misura lo sfasamento fra le due fonti e serve un solo video. Ha `needsEasyProxy = true`: senza EasyProxy non compare. EasyProxy deve avere `ffmpeg`.
 
-La fonte ha `needsEasyProxy = true`: senza EasyProxy non compare. Il link lo ricava l'estrattore `movy` di EasyProxy (`EasyProxy.extract`), JanuSync legge la playlist e tiene le due qualità migliori. L'indirizzo di EasyProxy è l'unico che JanuSync contatta anche nella rete di casa, perché lo sceglie l'utente; la password viaggia in un'intestazione e non finisce nei messaggi di errore.
+1. L'estrattore `movy` di EasyProxy dà la playlist (`EasyProxy.extract`), JanuSync tiene le due qualità migliori.
+2. L'audio italiano si cerca con la fonte VixSrc, anche se spenta nell'elenco, riusando la sua ricerca.
+3. Con l'italiano, ogni qualità è un link `/dual/manifest.m3u8?sx=`, valido 30 giorni: contiene solo le pagine dei due titoli. Senza, resta il video con l'audio originale.
+
+EasyProxy archivia ogni misura su un servizio esterno, `dualdb.realbestia.com`, configurabile con la sua variabile `DUAL_OFFSET_URL`. La chiave comprende titolo, **qualità** e audio, quindi 4K e 1080p si misurano separatamente. `media_key`, `video_fingerprint` e `resolution` sono calcolati come in `services/proxy_dual.py`: se cambiano, le misure già fatte non si ritrovano.
+
+Lo stato della misura appare accanto a ogni video:
+
+| Stato | Significato |
+| --- | --- |
+| Sincronia pronta | Avvio rapido |
+| Da misurare | Il primo avvio può richiedere da 24 secondi a due minuti; alcuni player rinunciano prima |
+| Non riuscita | Si può riprovare. Accanto compare la versione originale |
+| Non verificata | EasyProxy non ha risposto entro 4 secondi |
+
+**Prepara questo titolo**, in "Prova titolo", fa la misura in anticipo con `POST /api/prepare/<fonte>/<titolo>`; la pagina chiede l'avanzamento con `GET` ogni 3 secondi (`src/preparation.js`). Una preparazione alla volta, che prosegue anche a pagina chiusa. Lo stato resta in memoria un'ora.
 
 ## Aggiungere una fonte
 
@@ -89,10 +107,12 @@ export class Esempio {
 ```
 
 - `find` restituisce un elenco vuoto se il titolo non c'è. Se il sito rifiuta o cambia, lancia `SourceError`: nel registro i due casi restano distinti.
-- Campi di un video: `container`, `url` oppure `playlist` (testo), `quality`, `audio`; facoltativi `headers`, `subtitles` (lingue), `subtitleFiles` (sottotitoli in file separati), `codecs`, `bitrate`, `size`, `player`, `note`.
+- Campi di un video: `container`, `url` oppure `playlist` (testo), `quality`, `audio`; facoltativi `pair` (due fonti unite da EasyProxy, `url` è già il link finale), `headers`, `subtitles` (lingue), `subtitleFiles` (sottotitoli in file separati), `codecs`, `bitrate`, `size`, `player`, `note`.
 - Facoltativo: `original`, la playlist da cui è ricavata `playlist`, usata solo nelle prove. Il metodo `inspect(query, { http, title })` restituisce righe di testo da mostrare in "Prova titolo".
 - `ipBound = true` nella classe, se i link valgono solo per l'IP del server.
 - `needsEasyProxy = true`, se la fonte funziona solo con EasyProxy: si riceve come `easyproxy` in `find` e `inspect`.
+- `other('<fonte>')`, sempre in `find` e `inspect`, dà i video di un'altra fonte per lo stesso titolo.
+- L'ordine in `index.js` è quello predefinito. Con impostazioni già salvate, una fonte nuova entra in quella posizione.
 - `audio` vuoto significa lingua sconosciuta; senza `ITA` il video è segnalato come originale.
 
 ## Rete

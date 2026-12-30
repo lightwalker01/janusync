@@ -1,5 +1,6 @@
 import { deviceTest } from './device.js';
 import { element, status } from './dom.js';
+import { prepareTitle } from './prepare.js';
 
 const $ = (id) => document.getElementById(id);
 const seconds = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
@@ -82,6 +83,7 @@ function test(path) {
       if (error) draw(status('error', `${error}, ${seconds(ms)}`));
       else if (!videos.length) draw(status('', `Non trovato, ${seconds(ms)}`));
       else draw(status('ok', `Trovato, ${seconds(ms)}`), ...videos.map(videoRow),
+        videos.some(({ dual }) => dual) && prepareTitle(`${source.id}/${path}`, api),
         notes.length && element('small', { className: 'details', textContent: notes.join('\n') }));
     }).catch((error) => draw(status('error', error.message)));
     return card;
@@ -93,7 +95,7 @@ function videoRow({ name, details, url, checks, ...video }) {
   return element('div', { className: 'video' },
     element('b', { textContent: name }),
     element('small', { className: 'details', textContent: details }),
-    element('ul', { className: 'checks' }, ...checks.map((check) => element('li', {},
+    checks.length && element('ul', { className: 'checks' }, ...checks.map((check) => element('li', {},
       status(check.ok ? 'ok' : 'error', `${check.name}: ${check.ok ? 'si apre' : 'non si apre'}`),
       element('small', { textContent: check.ok ? check.used : `${check.used}. Si ferma qui: ${check.reason}` })))),
     element('div', { className: 'row' }, copyButton('Copia link del video', url, code)), code, deviceTest({ url, ...video }));

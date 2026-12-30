@@ -149,13 +149,32 @@ function movy({ pathname }) {
   return m3u8(...variant(3840, 1600, 16000000, 'uhd.m3u8'), ...variant(1920, 800, 6000000, 'fhd.m3u8'), ...variant(1280, 534, 3000000, 'hd.m3u8'));
 }
 
-/** Estrattore Movy di EasyProxy: conosce un solo film e controlla la password. */
-export async function fakeEasyProxy(address, { headers }) {
-  const { pathname, searchParams } = new URL(address);
-  if (headers['x-api-password'] !== 'segreta-e-lunga') return new Response('{}', { status: 401 });
-  if (!pathname.endsWith('/extractor/video') || searchParams.get('host') !== 'movy') return new Response('', { status: 404 });
-  if (searchParams.get('d') !== 'https://www.movy.sx/movie/27205') return new Response('Movy: no playable playlist https://api.example/x?seed=1', { status: 500 });
-  return Response.json({ destination_url: MOVY, request_headers: { 'User-Agent': 'movy', Referer: 'https://www.movy.sx/' } });
+/**
+ * EasyProxy: controlla la password, conosce un solo film su Movy e ricorda le sincronie misurate.
+ * `measure` decide l'esito di una misura, `asked` raccoglie le coppie ricevute.
+ */
+export function easyProxy({ archive = new Map(), measure = () => ({ status: 'ok', sync: { status: 'ok' } }), asked = [] } = {}) {
+  return async (address, { headers, method = 'GET', body }) => {
+    const { pathname, searchParams } = new URL(address);
+    if (headers['x-api-password'] !== 'segreta-e-lunga') return new Response('{}', { status: 401 });
+    if (method === 'POST' && pathname.endsWith('/dual/cache/status')) {
+      const { resolution } = JSON.parse(Buffer.from(JSON.parse(body).d, 'base64url'));
+      const status = archive.get(resolution) ?? null;
+      return Response.json({ offset: { cached: status === 'ok', status, updated_at: null }, exact: true });
+    }
+    if (method === 'POST' && pathname.endsWith('/dual/sync/links')) {
+      const pair = JSON.parse(body);
+      asked.push(pair);
+      const known = archive.get(pair.resolution) === 'ok';
+      const result = known ? { status: 'ok', sync: { status: 'ok', cached: true } } : await measure(pair);
+      if (result.status !== 'ok') return Response.json(result, { status: 409 });
+      archive.set(pair.resolution, 'ok');
+      return Response.json(result);
+    }
+    if (!pathname.endsWith('/extractor/video') || searchParams.get('host') !== 'movy') return new Response('', { status: 404 });
+    if (searchParams.get('d') !== 'https://www.movy.sx/movie/27205') return new Response('Movy: no playable playlist https://api.example/x?seed=1', { status: 500 });
+    return Response.json({ destination_url: MOVY, request_headers: { 'User-Agent': 'movy', Referer: 'https://www.movy.sx/' } });
+  };
 }
 
 /** Risponde come i siti veri e annota ogni richiesta in `calls`. */
