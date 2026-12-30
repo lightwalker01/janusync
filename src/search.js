@@ -87,7 +87,7 @@ export class Search {
     const source = this.#sources.get(id);
     const { http } = this.#client(source);
     const [notes, tested] = await Promise.all([
-      videos.length ? this.#notes(source, query) : [],
+      error ? [] : this.#notes(source, query),
       // Un video con l'audio di un'altra fonte esiste solo dentro EasyProxy: si prova dal dispositivo.
       Promise.all(videos.map(async (video) => ({ video: this.#reachable(id, video), checks: video.pair ? [] : await probe(video, http, this.#relayed(id)) }))),
     ]);
