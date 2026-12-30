@@ -1,4 +1,5 @@
 import { MasterPlaylist } from '../lib/hls.js';
+import { say } from '../lib/i18n.js';
 import { decodeEntities, firstMatch, normalize, overlap, searchWords, slug } from '../lib/text.js';
 import { SourceError, USER_AGENT } from '../net/client.js';
 
@@ -82,7 +83,7 @@ export function unpack(text) {
 export class Guardoserie {
   id = 'guardoserie';
   name = 'Guardoserie';
-  description = 'Film e serie, audio italiano';
+  description = say`Movies and series, Italian audio`;
   site = 'https://guardoseries.autos';
   hosts = [UQLOAD, LOADM];
 
@@ -180,7 +181,7 @@ export class Guardoserie {
   async #describe(url, headers, player, http) {
     if (!/\.m3u8/i.test(url) && player === 'Uqload') return { container: 'mp4', url, headers, player, quality: '' };
     const master = MasterPlaylist.parse((await http.media(url, { headers: { referer: headers.Referer } }))?.text, url);
-    if (!master) throw new SourceError(`playlist di ${player} non valida`);
+    if (!master) throw new SourceError(say`invalid ${player} playlist`);
     const [best] = master.variants;
     return { container: 'hls', url, headers, player, quality: best?.quality ?? '', codecs: best?.codecs, bitrate: best?.bandwidth };
   }

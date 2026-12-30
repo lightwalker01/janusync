@@ -1,3 +1,5 @@
+import { say, TextError } from './i18n.js'; // nella pagina è /web/i18n.js
+
 const CODECS = [
   [/^avc[13]/, 'H.264'], [/^(hev1|hvc1)/, 'HEVC'], [/^av01/, 'AV1'], [/^vp09/, 'VP9'],
   [/^mp4a/, 'AAC'], [/^ec-3/, 'E-AC-3'], [/^ac-3/, 'AC-3'], [/^opus/, 'Opus'],
@@ -37,23 +39,23 @@ export const mapUrls = (playlist, change) => playlist.split('\n').map((line) => 
   ? line.replace(/URI="([^"]+)"/, (_, uri) => `URI="${change(uri)}"`) : line && change(line))).join('\n');
 
 /** La playlist non porta a nessun video. */
-export class PlaylistError extends Error {}
+export class PlaylistError extends TextError {}
 
 /**
  * Percorre uno stream fino al primo pezzo di video e audio. Lo usano sia il server sia la pagina.
- * @param {(step: string, url: string, headOnly?: boolean) => Promise<string>} read apre un passaggio, o lancia un errore
+ * @param {(step: Message, url: string, headOnly?: boolean) => Promise<string>} read apre un passaggio, o lancia un errore
  */
 export async function walk({ url, playlist }, read) {
-  const main = playlist ?? await read('playlist', url);
+  const main = playlist ?? await read(say`playlist`, url);
   const master = MasterPlaylist.parse(main, url);
   const [variant] = master?.variants ?? [];
   const tracks = variant ? [['video', variant.url], ['audio', master.audioUrl(variant)]] : [['video', url, main]];
   for (const [kind, address, known] of tracks) {
     if (!address) continue;
-    const { key, segment } = firstParts(known ?? await read(`playlist ${kind}`, address), address);
-    if (!segment) throw new PlaylistError(`playlist ${kind}: vuota o non valida`);
-    if (key) await read(`chiave ${kind}`, key);
-    await read(`primo pezzo ${kind}`, segment, true);
+    const { key, segment } = firstParts(known ?? await read(say`${kind} playlist`, address), address);
+    if (!segment) throw new PlaylistError(say`${kind} playlist: empty or not valid`);
+    if (key) await read(say`${kind} key`, key);
+    await read(say`first ${kind} segment`, segment, true);
   }
 }
 

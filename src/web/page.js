@@ -1,50 +1,74 @@
-import { deviceTest } from './device.js';
-import { element, status } from './dom.js';
-import { copyButton, keyCard } from './links.js';
-import { prepareTitle } from './prepare.js';
+import { api, send } from './api.js';
+import { $, element, speak, status, tr } from './dom.js';
+import { say, textOf } from './i18n.js';
+import { keyCard } from './links.js';
 import { sourceList } from './settings.js';
+import { serverStatus, title } from './status.js';
+import { titleTest } from './title.js';
 
-const $ = (id) => document.getElementById(id);
-const seconds = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
-let current = { sources: [], keys: [] }; // ultimo stato ricevuto dal server
-let latest = 0; // le risposte di una prova superata si ignorano
+const SECTIONS = ['titles', 'sources', 'links'];
+let current = null; // ultimo stato ricevuto dal server, solo dopo l'accesso
+let picked = ''; // fonte di cui si vede il dettaglio
+let saving = Promise.resolve();
+let hiding;
 
-async function api(path, options) {
-  let response;
-  try {
-    response = await fetch(`/api/${path}`, options);
-  } catch {
-    throw new Error('JanuSync non risponde.');
+/** Mostra ciò che indica l'indirizzo: lo stato, aperto a tutti, oppure una sezione dell'amministrazione. */
+async function route() {
+  const section = SECTIONS.find((name) => `#${name}` === location.hash);
+  if (section && !current) {
+    const state = await api('state').catch((error) => { if (error.status !== 401) report('error', textOf(error)); });
+    if (!state) return lock();
+    draw(state);
   }
-  const data = await response.json().catch(() => ({ error: `Risposta non valida (${response.status}).` }));
-  if (response.status === 401 && path !== 'login') show(false);
-  if (!response.ok) throw new Error(data.error);
-  return data;
+  toggleMenu(false);
+  $('home').hidden = Boolean(section);
+  $('admin').hidden = !section;
+  if (!section) return ask(false);
+  for (const name of SECTIONS) $(name).hidden = name !== section;
+  for (const link of $('nav').querySelectorAll('a')) link.ariaCurrent = link.hash === `#${section}` ? 'page' : null;
+  scrollTo(0, 0);
+  $(section).querySelector('h1').focus({ preventScroll: true });
 }
 
-function show(inside) {
-  $('login').hidden = inside;
-  $('home').hidden = $('logout').hidden = !inside;
+/** Chiede la password lì dove c'era il pulsante. L'indirizzo resta: dopo l'accesso si arriva dove si voleva andare. */
+function lock() {
+  current = null;
+  $('admin').hidden = true;
+  $('home').hidden = false;
+  ask(true);
 }
 
-const send = (path, method, body) => api(path, { method, ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
-
-async function start() {
-  draw(await api('state'));
-  show(true);
+function ask(open) {
+  $('enter').hidden = open;
+  $('login').hidden = !open;
+  $('login-error').hidden = true;
+  if (open) $('login').elements.password.focus();
 }
 
-/** Mostra fonti e link. `focus` è il comando appena usato: ridisegnando non si perde il punto. */
+function toggleMenu(open) {
+  $('nav').classList.toggle('open', open);
+  $('menu').setAttribute('aria-expanded', open);
+  $('menu').textContent = tr(open ? say`Close` : say`Menu`);
+}
+
+/** Disegna fonti e link. `focus` è il comando appena usato: ridisegnando non si perde il punto. */
 function draw(state, focus) {
   current = state;
-  $('sources').replaceChildren(...sourceList(state, (change, options) => save(() => send('settings', 'PUT', change(current)), options)));
-  $('links').replaceChildren(...state.keys.map((key) => keyCard(key, state.keys.length === 1, (id) => save(() => send(`keys/${id}`, 'DELETE')))));
-  const again = focus && $('sources').querySelector(`[data-key="${focus}"]`);
+  $('language').replaceChildren(...Object.entries(state.languages).map(([value, name]) => element('option', { value, textContent: name, selected: value === state.language })));
+  $('source-list').replaceChildren(...sourceList(state, {
+    picked,
+    pick: (id) => {
+      picked = id;
+      draw(current, `${id}-pick`);
+      $('source-list').lastElementChild.scrollIntoView({ block: 'nearest' }); // sul telefono il dettaglio sta sotto l'elenco
+    },
+    save: (change, options) => save(() => send('settings', 'PUT', change(current)), options),
+  }));
+  $('keys').replaceChildren(...state.keys.map((key) => keyCard(key, state.keys.length === 1, (id) => save(() => send(`keys/${id}`, 'DELETE')))));
+  const again = focus && $('source-list').querySelector(`[data-key="${focus}"]`);
   if (again) (again.disabled ? again.parentElement.querySelector(':enabled') : again)?.focus({ preventScroll: true });
 }
 
-let saving = Promise.resolve();
-let hiding;
 /**
  * Salva una modifica alla volta e mostra l'esito. Se non riesce la pagina torna allo stato vero,
  * tranne con `keep`: chi ha scritto un indirizzo sbagliato deve poterlo correggere.
@@ -53,11 +77,11 @@ function save(work, { focus, keep } = {}) {
   saving = saving.then(async () => {
     try {
       draw(await work(), focus);
-      report('ok', 'Salvato');
+      report('ok', say`Saved`);
       return true;
     } catch (error) {
-      if (!keep) draw(current, focus);
-      report('error', error.message);
+      if (current && !keep) draw(current, focus);
+      report('error', textOf(error));
       return false;
     }
   });
@@ -72,102 +96,46 @@ function report(state, text) {
   hiding = setTimeout(() => { $('report').hidden = true; }, state === 'ok' ? 2000 : 8000);
 }
 
-$('key-form').onsubmit = async (event) => {
-  event.preventDefault();
-  const form = event.target;
-  if (await save(() => send('keys', 'POST', { name: form.elements.name.value }))) form.reset();
-};
-
-function choose(title, button) {
-  for (const other of $('titles').querySelectorAll('button')) other.setAttribute('aria-pressed', other === button);
-  $('episode-form').hidden = title.type !== 'tv';
-  $('results').replaceChildren();
-  latest++;
-  if (title.type === 'movie') return test(`movie/${title.id}`);
-  $('episode-form').onsubmit = (event) => {
-    event.preventDefault();
-    const { season, episode } = event.target.elements;
-    test(`tv/${title.id}/${Number(season.value)}/${Number(episode.value)}`);
-  };
+async function readStatus() {
+  $('status').replaceChildren(...await api('status').then(serverStatus, (error) => [title('error', textOf(error))]));
 }
 
-function test(path) {
-  const run = ++latest;
-  const sources = current.sources.filter(({ active }) => active);
-  if (!sources.length) return $('results').replaceChildren(status('warning', 'Nessuna fonte attiva: accendine una qui sotto.'));
-  $('results').replaceChildren(...sources.map((source) => {
-    const card = element('article', { className: 'card' });
-    const draw = (outcome, ...rows) => run === latest && card.replaceChildren(
-      element('div', { className: 'card-head' }, element('h3', { textContent: source.name }), outcome), ...rows.filter(Boolean));
-    draw(status('', 'In corso'));
-    api(`test/${source.id}/${path}`).then(({ ms, error, notes, videos }) => {
-      if (error) draw(status('error', `${error}, ${seconds(ms)}`));
-      else {
-        const rows = videos.map(videoRow);
-        // Dopo la preparazione cambia solo lo stato scritto accanto a ogni video.
-        const refresh = async () => (await api(`test/${source.id}/${path}`)).videos
-          .forEach(({ details }, index) => rows[index]?.querySelector('.details').replaceChildren(details));
-        const outcome = rows.length ? 'Trovato' : notes.length ? 'Nessun video proposto' : 'Non trovato';
-        draw(status(rows.length ? 'ok' : '', `${outcome}, ${seconds(ms)}`), ...rows,
-          videos.some(({ dual }) => dual) && prepareTitle(`${source.id}/${path}`, api, refresh),
-          notes.length && element('small', { className: 'details', textContent: notes.join('\n') }));
-      }
-    }).catch((error) => draw(status('error', error.message)));
-    return card;
-  }));
-}
-
-function videoRow({ name, details, url, checks, ...video }) {
-  const code = element('code');
-  return element('div', { className: 'video' },
-    element('b', { textContent: name }),
-    element('small', { className: 'details', textContent: details }),
-    checks.length && element('ul', { className: 'checks' }, ...checks.map((check) => element('li', {},
-      status(check.ok ? 'ok' : 'error', `${check.name}: ${check.ok ? 'si apre' : 'non si apre'}`),
-      element('small', { textContent: check.ok ? check.used : `${check.used}. Si ferma qui: ${check.reason}` })))),
-    element('div', { className: 'row' }, copyButton('Copia link del video', url, code)), code, deviceTest({ url, ...video }));
-}
-
-$('login-form').onsubmit = async (event) => {
+$('login').onsubmit = async (event) => {
   event.preventDefault();
   const { password } = event.target.elements;
   $('login-error').hidden = true;
   try {
     await send('login', 'POST', { password: password.value.trim() });
     event.target.reset();
-    await start();
+    await route();
   } catch (error) {
-    $('login-error').textContent = error.message;
+    $('login-error').textContent = tr(textOf(error));
     $('login-error').hidden = false;
   }
 };
 
+$('key-form').onsubmit = async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  if (await save(() => send('keys', 'POST', { name: form.elements.name.value }))) form.reset();
+};
+
+$('language').onchange = async ({ target }) => {
+  if (await save(() => send('language', 'PUT', { language: target.value }))) location.reload();
+};
+
 $('logout').onclick = async () => {
   await api('logout', { method: 'POST' }).catch(() => {});
-  location.reload();
+  location.replace('/');
 };
 
-$('search-form').onsubmit = async (event) => {
-  event.preventDefault();
-  const { q } = event.target.elements;
-  q.blur();
-  latest++;
-  $('episode-form').hidden = true;
-  $('titles').replaceChildren();
-  $('results').replaceChildren();
-  $('search-status').textContent = 'Ricerca in corso';
-  try {
-    const { titles } = await api(`titles?q=${encodeURIComponent(q.value)}`);
-    $('search-status').textContent = titles.length ? '' : 'Nessun titolo trovato.';
-    $('titles').replaceChildren(...titles.map((title) => {
-      const button = element('button', { type: 'button' }, element('b', { textContent: title.name }),
-        element('span', { textContent: [title.type === 'movie' ? 'Film' : 'Serie', title.year].filter(Boolean).join(', ') }));
-      button.onclick = () => choose(title, button);
-      return element('li', {}, button);
-    }));
-  } catch (error) {
-    $('search-status').textContent = error.message;
-  }
-};
+$('menu').onclick = () => toggleMenu(!$('nav').classList.contains('open'));
+addEventListener('janusync:locked', lock);
+addEventListener('hashchange', () => { route(); if (!$('home').hidden) readStatus(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('home').hidden) readStatus(); });
 
-start().catch(() => show(false));
+speak((await api('language').catch(() => ({}))).language ?? 'en');
+$('status').replaceChildren(title('', say`Checking`));
+titleTest(() => current.sources);
+readStatus();
+route();

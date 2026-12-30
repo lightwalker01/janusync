@@ -1,4 +1,5 @@
 import { TtlCache } from './lib/cache.js';
+import { say } from './lib/i18n.js';
 import { SourceError } from './net/client.js';
 
 const HOUR = 3_600_000;
@@ -14,9 +15,9 @@ export class Preparation {
   start(key, steps) {
     const current = this.get(key);
     if (current?.running) return current;
-    if (this.#busy) throw new SourceError('È già in corso la preparazione di un altro titolo.');
-    if (!steps.length) throw new SourceError('Per questo titolo non c\'è nulla da preparare.');
-    const job = { running: true, rows: steps.map(({ name }) => ({ name, state: 'waiting', text: 'in attesa' })) };
+    if (this.#busy) throw new SourceError(say`Another title is already being prepared.`);
+    if (!steps.length) throw new SourceError(say`There is nothing to prepare for this title.`);
+    const job = { running: true, rows: steps.map(({ name }) => ({ name, state: 'waiting', text: say`waiting` })) };
     this.#jobs.set(key, job);
     this.#busy = true;
     this.#run(job, steps).finally(() => { job.running = this.#busy = false; });
@@ -27,12 +28,12 @@ export class Preparation {
     for (const [index, { work }] of steps.entries()) {
       const row = job.rows[index];
       const started = performance.now();
-      Object.assign(row, { state: 'running', text: 'misura in corso' });
+      Object.assign(row, { state: 'running', text: say`measuring` });
       try {
         Object.assign(row, { state: 'ok', text: await work() });
       } catch (error) {
-        if (!(error instanceof SourceError)) console.error('Errore interno:', error.stack);
-        Object.assign(row, { state: 'error', text: error instanceof SourceError ? error.message : 'errore interno, i dettagli sono nel registro' });
+        if (!(error instanceof SourceError)) console.error('Internal error:', error.stack);
+        Object.assign(row, { state: 'error', text: error instanceof SourceError ? error.text : say`internal error, details are in the server log` });
       }
       row.seconds = Math.round((performance.now() - started) / 1000);
     }

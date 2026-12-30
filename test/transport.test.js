@@ -42,7 +42,7 @@ test('con headOnly non scarica il file', async () => {
 
 test('risposte rovinate, troncate, troppo grandi o ferme sono errori', async () => {
   await assert.rejects(send('/rotto'), /header/);
-  await assert.rejects(send('/bomba'), /troppo grande/);
+  await assert.rejects(send('/bomba'), /too large/);
   await assert.rejects(send('/tronco'), /aborted|hang up/);
   await assert.rejects(send('/fermo', { signal: AbortSignal.timeout(50) }), /abort/i);
 });

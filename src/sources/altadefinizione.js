@@ -1,3 +1,4 @@
+import { say } from '../lib/i18n.js';
 import { SourceError } from '../net/client.js';
 
 const MAX_PROBES = 4;
@@ -6,7 +7,7 @@ const MAX_VIDEOS = 2;
 export class Altadefinizione {
   id = 'altadefinizione';
   name = 'Altadefinizione';
-  description = 'Film e serie, audio italiano. Serve il proprio accesso';
+  description = say`Movies and series, Italian audio. Needs your own account`;
   site = 'https://altastreaming.duckdns.org';
   needsCookie = true;
 
@@ -16,7 +17,7 @@ export class Altadefinizione {
     const path = query.isTv ? `tv/${info.tmdbId}/${query.season}/${query.episode}` : `movie/${info.tmdbId}`;
     const data = await http.json(`/api/player-sources/${path}`, { headers: { cookie, referer: `${http.site}/`, accept: 'application/json' } });
     if (!data || data.unavailable) return [];
-    if (data.gate) throw new SourceError(`Altadefinizione chiede una verifica (${data.gate})`);
+    if (data.gate) throw new SourceError(say`Altadefinizione asks for a verification (${data.gate})`);
 
     const files = new Map();
     for (const file of (data.sources ?? []).toSorted((a, b) => (a.priority ?? 99) - (b.priority ?? 99))) {

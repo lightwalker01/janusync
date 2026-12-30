@@ -1,6 +1,7 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import { EasyProxy } from './easyproxy.js';
 import { TtlCache } from './lib/cache.js';
+import { say, translate } from './lib/i18n.js';
 import { Preparation } from './preparation.js';
 import { SourceClient, SourceError } from './net/client.js';
 import { probe } from './probe.js';
@@ -47,6 +48,9 @@ export class Search {
     });
   }
 
+  /** EasyProxy risponde? @returns {Promise<void>|null} null se non è configurato */
+  checkEasyProxy() { return this.#easyproxy?.check() ?? null; }
+
   /** Dopo un cambio di impostazioni i risultati di prima non valgono più. */
   forget() { this.#recent.clear(); }
 
@@ -80,9 +84,9 @@ export class Search {
       work: async () => {
         const { known } = await this.#measure(pair);
         this.#recent.delete(key);
-        if (known) return 'era già pronta';
+        if (known) return say`was already ready`;
         await wait(this.#saveTime);
-        return await this.#easyproxy.syncState(pair) === 'ready' ? 'pronta' : 'misurata, ma non risulta in archivio: il prossimo avvio potrebbe rifarla';
+        return await this.#easyproxy.syncState(pair) === 'ready' ? say`ready` : say`measured, but not found in the archive: the next start may measure it again`;
       },
     })));
   }
@@ -113,7 +117,7 @@ export class Search {
     try {
       videos = await this.#find(id, query);
     } catch (failure) {
-      error = failure.message;
+      error = failure.text;
     }
     const ms = Math.round(performance.now() - started);
     const source = this.#sources.get(id);
@@ -130,7 +134,7 @@ export class Search {
     try {
       return await source.inspect?.(query, this.#context(source, query, this.#client(source))) ?? [];
     } catch (error) {
-      if (error instanceof SourceError) return [`Controllo non riuscito: ${error.message}`];
+      if (error instanceof SourceError) return [say`Check failed: ${error.text}`];
       throw error;
     }
   }
@@ -169,17 +173,17 @@ export class Search {
   /** @throws {SourceError} con un messaggio leggibile */
   async #run(source, query) {
     const started = performance.now();
-    const report = (outcome) => this.#log(`${source.name} ${query.path}: ${outcome} (${Math.round(performance.now() - started)} ms)`);
+    const report = (outcome) => this.#log(translate(say`${source.name} ${query.path}: ${outcome} (${Math.round(performance.now() - started)} ms)`, this.#config.language));
     const client = this.#client(source);
     try {
       const videos = await source.find(query, this.#context(source, query, client));
-      report(videos.length ? `${videos.length} video` : 'non trovato');
+      report(videos.length ? say`videos: ${videos.length}` : say`not found`);
       return videos;
     } catch (error) {
-      const known = client.signal.aborted ? 'tempo scaduto' : error instanceof SourceError && error.message;
+      const known = client.signal.aborted ? say`timed out` : error instanceof SourceError && error.text;
       // Gli altri errori sono difetti nostri: nel registro serve sapere dove.
-      report(known || `errore interno, ${error.stack}`);
-      throw new SourceError(known || 'errore interno, i dettagli sono nel registro');
+      report(known || say`internal error, ${error.stack}`);
+      throw new SourceError(known || say`internal error, details are in the server log`);
     }
   }
 }

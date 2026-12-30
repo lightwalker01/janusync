@@ -7,9 +7,9 @@ export const addonManifest = ({ version, description }) => ({
 });
 
 /** Risultato nel formato degli addon di Stremio, letto anche da Nuvio. */
-export const addonStream = (source, video, url) => ({
-  name: `JanuSync\n${heading(source, video)}`,
-  description: details(video),
+export const addonStream = (source, video, url, language) => ({
+  name: `JanuSync\n${heading(source, video, language)}`,
+  description: details(video, language),
   url,
   ...subtitleList(video),
   behaviorHints: {

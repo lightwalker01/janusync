@@ -13,20 +13,20 @@ export const pluginManifest = ({ version, description }, sources) => ({
 });
 
 /** Risultato nel formato dei plugin di Nuvio. */
-export const pluginStream = (source, video, url) => ({
-  name: heading(source, video), title: details(video), url, quality: video.quality || 'Auto', type: video.container === 'hls' ? 'hls' : 'url',
+export const pluginStream = (source, video, url, language) => ({
+  name: heading(source, video, language), title: details(video, language), url, quality: video.quality || 'Auto', type: video.container === 'hls' ? 'hls' : 'url',
   ...(video.headers && { headers: video.headers }),
   ...subtitleList(video),
 });
 
 /** File eseguito da Nuvio: chiede i risultati a JanuSync. Senza async/await, che i suoi motori non garantiscono. */
-export const pluginCode = (source, base) => `// JanuSync, ${source.name}. Contiene una chiave personale: non condividerlo.
+export const pluginCode = (source, base) => `// JanuSync, ${source.name}. Contains a personal key: do not share it.
 var BASE = ${JSON.stringify(`${base}/nuvio/${source.id}`)};
 
 function getStreams(id, type, season, episode) {
   var path = type === 'movie' ? '/movie/' + id : '/tv/' + id + '/' + season + '/' + episode;
   return fetch(BASE + path.replace('tmdb:', '') + '.json').then(function (response) {
-    if (!response.ok) throw new Error('JanuSync ha risposto ' + response.status);
+    if (!response.ok) throw new Error('JanuSync answered ' + response.status);
     return response.json();
   }).then(function (answer) {
     return answer.streams;

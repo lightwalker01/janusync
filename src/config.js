@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import path from 'node:path';
+import { LANGUAGES, say, TextError } from './lib/i18n.js';
 
 const VERSION = 2;
 const MAX_KEYS = 20;
@@ -13,7 +14,7 @@ const newPassword = () => Array.from({ length: 12 }, () => LETTERS[randomInt(LET
 const digest = (text) => createHash('sha256').update(String(text)).digest();
 
 /** Impostazione rifiutata: il messaggio è per chi la sta cambiando. */
-export class SettingsError extends Error {}
+export class SettingsError extends TextError {}
 
 /** Sito scelto dall'utente, o undefined se è quello predefinito. */
 function siteOf(value, { name, site, siteFixed }) {
@@ -22,7 +23,7 @@ function siteOf(value, { name, site, siteFixed }) {
   const address = /^https?:\/\//i.test(text) ? text : `https://${text}`;
   const url = URL.canParse(address) ? new URL(address) : {};
   const host = url.hostname ?? '';
-  if (url.protocol !== 'https:' || url.port || url.username || !host.includes('.') || isIP(host)) throw new SettingsError(`${name}: serve un indirizzo come ${new URL(site).hostname}`);
+  if (url.protocol !== 'https:' || url.port || url.username || !host.includes('.') || isIP(host)) throw new SettingsError(say`${name}: enter an address like ${new URL(site).hostname}`);
   return url.origin === new URL(site).origin ? undefined : url.origin;
 }
 
@@ -41,23 +42,24 @@ export class Config {
       saved = JSON.parse(await readFile(file, 'utf8'));
     } catch (error) {
       // Un file rovinato non va sovrascritto: contiene le chiavi dei dispositivi già collegati.
-      if (error.code !== 'ENOENT') throw new Error(`${file} non è leggibile: ${error.message}`);
+      if (error.code !== 'ENOENT') throw new Error(`${file} cannot be read: ${error.message}`);
     }
     const config = new Config(file, saved ?? {}, sources, env);
     if (!saved?.password) await config.save();
     return config;
   }
 
-  constructor(file, { keys = [newKey('Principale')], sources: saved = [], showOriginal = true, password = newPassword(), version = VERSION }, sources, env) {
+  constructor(file, { keys = [newKey('Main')], sources: saved = [], showOriginal = true, language = 'en', password = newPassword(), version = VERSION }, sources, env) {
     this.#file = file;
     this.#known = sources;
     this.keys = keys;
     this.showOriginal = showOriginal;
+    this.language = Object.hasOwn(LANGUAGES, language) ? language : 'en';
     this.#password = password;
     this.password = env.JANUSYNC_PASSWORD || password;
     this.tmdbKey = env.TMDB_API_KEY ?? '';
     const { JANUSYNC_EASYPROXY_URL: url, JANUSYNC_EASYPROXY_PASSWORD: secret, JANUSYNC_EASYPROXY_INTERNAL_URL: internal } = env;
-    if (Boolean(url) !== Boolean(secret)) throw new Error('per usare EasyProxy servono sia JANUSYNC_EASYPROXY_URL sia JANUSYNC_EASYPROXY_PASSWORD');
+    if (Boolean(url) !== Boolean(secret)) throw new Error('EasyProxy needs both JANUSYNC_EASYPROXY_URL and JANUSYNC_EASYPROXY_PASSWORD');
     this.easyproxy = url ? { url, internal: internal || url, password: secret } : null;
     this.cookies = { altadefinizione: env.JANUSYNC_ADS_COOKIE ?? '' };
     // Ordine scelto dall'utente; le fonti nuove entrano nella loro posizione predefinita.
@@ -79,7 +81,7 @@ export class Config {
     return this.#change(() => {
       const wanted = Array.isArray(sources) ? sources : [];
       const complete = wanted.length === this.#known.length && this.#known.every(({ id }) => wanted.some((entry) => entry?.id === id));
-      if (!complete) throw new SettingsError('elenco delle fonti non valido: ricarica la pagina');
+      if (!complete) throw new SettingsError(say`invalid list of sources: reload the page`);
       return {
         showOriginal: showOriginal !== false,
         sources: wanted.map(({ id, enabled, site, direct }) => {
@@ -90,12 +92,20 @@ export class Config {
     });
   }
 
+  /** Lingua della pagina, dei risultati nelle app e del registro. */
+  speak(language) {
+    return this.#change(() => {
+      if (!Object.hasOwn(LANGUAGES, language)) throw new SettingsError(say`language not available`);
+      return { language };
+    });
+  }
+
   addKey(name) {
     return this.#change(({ keys }) => {
       const clean = String(name ?? '').replace(/\p{C}/gu, '').trim().slice(0, MAX_NAME);
-      if (!clean) throw new SettingsError('scrivi un nome, per esempio il dispositivo');
-      if (keys.some((key) => key.name.toLowerCase() === clean.toLowerCase())) throw new SettingsError(`esiste già un link per ${clean}`);
-      if (keys.length >= MAX_KEYS) throw new SettingsError(`si possono avere al massimo ${MAX_KEYS} link`);
+      if (!clean) throw new SettingsError(say`enter a name, for example the device`);
+      if (keys.some((key) => key.name.toLowerCase() === clean.toLowerCase())) throw new SettingsError(say`there is already a link for ${clean}`);
+      if (keys.length >= MAX_KEYS) throw new SettingsError(say`you can have at most ${MAX_KEYS} links`);
       return { keys: [...keys, newKey(clean)] };
     });
   }
@@ -104,8 +114,8 @@ export class Config {
   removeKey(id) {
     return this.#change(({ keys }) => {
       const left = keys.filter((key) => key.id !== id);
-      if (left.length === keys.length) throw new SettingsError('link già revocato');
-      if (!left.length) throw new SettingsError('almeno un link deve restare: creane prima un altro');
+      if (left.length === keys.length) throw new SettingsError(say`link already revoked`);
+      if (!left.length) throw new SettingsError(say`at least one link must remain: create another one first`);
       return { keys: left };
     });
   }
@@ -113,8 +123,8 @@ export class Config {
   /** Una modifica alla volta, e in memoria solo dopo averla scritta: file e server non si separano mai. */
   #change(decide) {
     const work = this.#queue.then(async () => {
-      const { keys, sources, showOriginal } = this;
-      const next = { keys, sources, showOriginal, ...decide(this) };
+      const { keys, sources, showOriginal, language } = this;
+      const next = { keys, sources, showOriginal, language, ...decide(this) };
       await this.#write(next);
       Object.assign(this, next);
     });

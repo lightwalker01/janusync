@@ -1,6 +1,6 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/img/janusync-completo.svg">
+    <source media="(prefers-color-scheme: dark)" srcset="src/web/logo-large.svg">
     <img src="docs/img/janusync-completo-chiaro.svg" alt="JanuSync" width="320">
   </picture>
 </p>
@@ -21,7 +21,7 @@ JanuSync è un server personale che cerca film e serie TV su più fonti e restit
 
 In Nuvio installane **una sola**, altrimenti i risultati si duplicano.
 
-> **Stato: in sviluppo.** Dalla pagina di amministrazione si scelgono fonti e link; le credenziali si passano ancora come variabili. GanDual unisce video e audio di fonti diverse tramite EasyProxy; in Safari il video unito non si vede ancora.
+> **Stato: in sviluppo.** Dalla pagina si scelgono lingua, fonti e link; le credenziali si passano ancora come variabili. GanDual unisce video e audio di fonti diverse tramite EasyProxy; in Safari il video unito non si vede ancora.
 
 ## Avvio
 
@@ -32,7 +32,7 @@ TMDB_API_KEY=la-tua-chiave docker compose up -d --build
 docker compose exec janusync node src/index.js links http://indirizzo-del-server:7979
 ```
 
-L'ultimo comando stampa indirizzo e password della pagina di amministrazione, dove si copiano i link per Nuvio e Stremio e si prova un titolo su tutte le fonti. **I link contengono una chiave personale: non condividerli.** Stremio accetta solo indirizzi HTTPS, tranne `127.0.0.1`.
+L'ultimo comando stampa indirizzo e password della pagina. All'apertura mostra a tutti solo lo stato del server; con la password, in **Administration**, si copiano i link per Nuvio e Stremio, si scelgono le fonti e si prova un titolo. La lingua iniziale è l'inglese: l'italiano si sceglie in fondo al menu e vale anche per i risultati nelle app. **I link contengono una chiave personale: non condividerli.** Stremio accetta solo indirizzi HTTPS, tranne `127.0.0.1`.
 
 Senza Docker basta Node 22 o successivo: `TMDB_API_KEY=... npm start`, poi `npm run links`.
 
@@ -50,7 +50,7 @@ Senza Docker basta Node 22 o successivo: `TMDB_API_KEY=... npm start`, poi `npm 
 
 1. Dalla pagina del repository: **Code → Codespaces → New with options**, scegli il ramo e inserisci `TMDB_API_KEY` quando viene chiesta.
 2. Nel terminale: `bash .devcontainer/avvia.sh`. Esegue i test, stampa la password e avvia JanuSync insieme a un EasyProxy temporaneo, con password casuali. Qui gira tutto senza Docker: l'immagine la prova già la verifica automatica.
-3. Nella scheda **Porte** rendi pubbliche la 7979 e la 7860, poi apri l'indirizzo della 7979: è la pagina di amministrazione, con i link da copiare e la prova dei titoli.
+3. Nella scheda **Porte** rendi pubbliche la 7979 e la 7860, poi apri l'indirizzo della 7979: è la pagina di stato, da cui si entra nell'amministrazione.
 4. Alla fine rimetti private le porte o elimina il codespace: contiene la tua chiave e consuma ore gratuite.
 
 ## Sviluppo

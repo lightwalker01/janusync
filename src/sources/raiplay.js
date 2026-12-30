@@ -1,4 +1,5 @@
 import { languageCode, MasterPlaylist } from '../lib/hls.js';
+import { say } from '../lib/i18n.js';
 import { normalize, overlap, searchWords, slug } from '../lib/text.js';
 import { SourceError } from '../net/client.js';
 
@@ -95,7 +96,7 @@ export function pickEpisode(items, { season, episode }, episodes, ordered) {
 export class RaiPlay {
   id = 'raiplay';
   name = 'RaiPlay';
-  description = 'Catalogo Rai in italiano';
+  description = say`Rai catalogue in Italian`;
   site = 'https://www.raiplay.it';
   hosts = [/(^|\.)rai(play)?\.it$/];
 
@@ -150,15 +151,15 @@ export class RaiPlay {
     const url = (await http.json(address, { headers: { 'user-agent': PLAYER_AGENT } }))?.video?.[0];
     if (!url) return [];
     const answer = GEO_BLOCK.test(url) ? { url } : await http.media(url, { headers: { 'user-agent': PLAYER_AGENT } });
-    if (GEO_BLOCK.test(answer?.url)) throw new SourceError('RaiPlay: video non disponibile da questo paese');
+    if (GEO_BLOCK.test(answer?.url)) throw new SourceError(say`RaiPlay: video not available from this country`);
     const master = MasterPlaylist.parse(answer?.text, url);
-    if (!master) throw new SourceError('playlist di RaiPlay non valida');
+    if (!master) throw new SourceError(say`invalid ${'RaiPlay'} playlist`);
     const [best] = master.variants;
     const described = master.names('AUDIO').some((name) => /audiodescri/i.test(name));
     const files = subtitleFiles(video.video, http.site);
     return [{
       ...(files.length && { subtitleFiles: files, subtitles: [...new Set(files.map(({ language }) => language))] }),
-      container: 'hls', url, headers: { 'User-Agent': PLAYER_AGENT }, audio: ['ITA'], note: described ? 'Audiodescrizione' : '',
+      container: 'hls', url, headers: { 'User-Agent': PLAYER_AGENT }, audio: ['ITA'], note: described ? say`Audio description` : '',
       quality: best?.quality ?? '', codecs: best?.codecs, bitrate: best?.bandwidth,
     }];
   }

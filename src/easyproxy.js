@@ -1,10 +1,12 @@
 import { createCipheriv, createHash, randomBytes } from 'node:crypto';
 import { mapUrls } from './lib/hls.js';
+import { say } from './lib/i18n.js';
 import { SourceError } from './net/client.js';
 
 const VALIDITY_S = 24 * 3600;
 const PURPOSE = 'easyproxy-state-v1:proxy-url-v1:';
 const STATE_TIME = 4000;
+const CHECK_TIME = 5000;
 const MEASURE_TIME = 180_000;
 
 const trim = (url) => new URL(url).href.replace(/\/+$/, '');
@@ -33,7 +35,7 @@ export class EasyProxy {
   /** Lo stesso video tramite EasyProxy, che aggiunge da sé le intestazioni della fonte. */
   relay({ url, playlist, headers, original, ...video }) {
     const link = (target) => this.#link(target, headers);
-    return { ...video, note: 'Tramite EasyProxy', ...(url && { url: link(url) }), ...(playlist && { playlist: mapUrls(playlist, link) }) };
+    return { ...video, note: say`Through EasyProxy`, ...(url && { url: link(url) }), ...(playlist && { playlist: mapUrls(playlist, link) }) };
   }
 
   /**
@@ -41,10 +43,10 @@ export class EasyProxy {
    * @returns {Promise<object|null>} `url`, `headers` e, se l'estrattore li dà, `page` (pagina con il server che ha risposto) e `manifest`
    */
   async extract(host, page, signal) {
-    const answer = await this.#ask(`/extractor/video?${new URLSearchParams({ host, d: page, warp: 'off' })}`, `estrattore ${host}`, { signal, missing: /not available on any server/ });
+    const answer = await this.#ask(`/extractor/video?${new URLSearchParams({ host, d: page, warp: 'off' })}`, say`${host} extractor`, { signal, missing: /not available on any server/ });
     if (!answer) return null;
     const { destination_url: url, request_headers: headers = {}, source_page: source, manifest } = answer;
-    if (!URL.canParse(url)) throw new SourceError('EasyProxy: risposta non valida');
+    if (!URL.canParse(url)) throw new SourceError(say`${'EasyProxy'}: invalid response`);
     return { url, headers, page: source, manifest };
   }
 
@@ -58,7 +60,7 @@ export class EasyProxy {
   async syncState(pair) {
     try {
       // EasyProxy ricorda la risposta per 30 secondi: `at` la rende sempre nuova.
-      const { offset, exact } = await this.#ask('/dual/cache/status', 'sincronia', { signal: AbortSignal.timeout(STATE_TIME), body: { d: encode({ ...pair, at: Date.now() }) } });
+      const { offset, exact } = await this.#ask('/dual/cache/status', say`sync`, { signal: AbortSignal.timeout(STATE_TIME), body: { d: encode({ ...pair, at: Date.now() }) } });
       if (!exact) return 'unknown';
       if (offset.cached) return 'ready';
       return offset.status ? 'failed' : 'missing';
@@ -68,9 +70,12 @@ export class EasyProxy {
     }
   }
 
+  /** Risponde e accetta la password? @throws {SourceError} */
+  async check() { await this.#ask('/api/info', say`status`, { signal: AbortSignal.timeout(CHECK_TIME) }); }
+
   /** Misura lo sfasamento senza riprodurre nulla. @returns {Promise<{known: boolean}>} `known` se era già in archivio */
   async measure(pair) {
-    const { sync } = await this.#ask('/dual/sync/links', 'misura', { signal: AbortSignal.timeout(MEASURE_TIME), body: pair });
+    const { sync } = await this.#ask('/dual/sync/links', say`measurement`, { signal: AbortSignal.timeout(MEASURE_TIME), body: pair });
     return { known: Boolean(sync?.cached) };
   }
 
@@ -88,19 +93,20 @@ export class EasyProxy {
       });
       answer = await response.text();
     } catch (error) {
-      throw new SourceError(`EasyProxy non risponde: ${signal.aborted ? 'tempo scaduto' : error.cause?.code || error.message}`);
+      throw new SourceError(say`EasyProxy is not responding: ${signal.aborted ? say`timed out` : error.cause?.code || error.message}`);
     }
-    if (response.status === 401) throw new SourceError('EasyProxy: password non valida');
+    if (response.status === 401) throw new SourceError(say`EasyProxy: wrong password`);
     if (response.status === 404 && missing?.test(answer)) return null;
     if (response.status !== 200) {
-      const error = new SourceError(`EasyProxy, ${what}: HTTP ${response.status} ${EasyProxy.#reason(answer)}`.trim());
+      const reason = [response.status, EasyProxy.#reason(answer)].filter(Boolean).join(' ');
+      const error = new SourceError(say`EasyProxy, ${what}: HTTP ${reason}`);
       error.passing = response.status > 500; // una fonte non ha risposto: può andare meglio fra poco
       throw error;
     }
     try {
       return JSON.parse(answer);
     } catch {
-      throw new SourceError('EasyProxy: risposta non valida');
+      throw new SourceError(say`${'EasyProxy'}: invalid response`);
     }
   }
 
