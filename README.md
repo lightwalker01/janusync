@@ -21,7 +21,7 @@ JanuSync è un server personale che cerca film e serie TV su più fonti e restit
 
 In Nuvio installane **una sola**, altrimenti i risultati si duplicano.
 
-> **Stato: fase 1, in sviluppo.** Mancano ancora le impostazioni nella pagina di amministrazione e GanDual, il modulo che unisce video e audio di fonti diverse tramite EasyProxy.
+> **Stato: fase 1, in sviluppo.** Mancano ancora le impostazioni nella pagina di amministrazione. GanDual unisce video e audio di fonti diverse tramite EasyProxy; in Safari il video unito non si vede ancora.
 
 ## Avvio
 
@@ -42,7 +42,8 @@ Senza Docker basta Node 22 o successivo: `TMDB_API_KEY=... npm start`, poi `npm 
 | `JANUSYNC_ADS_COOKIE` | Il cookie del proprio accesso ad Altadefinizione. Senza, la fonte resta spenta |
 | `JANUSYNC_PASSWORD` | Password della pagina di amministrazione. Senza, la crea JanuSync |
 | `JANUSYNC_URL` | Indirizzo pubblico, se il server sta dietro un proxy o in HTTPS |
-| `JANUSYNC_EASYPROXY_URL`, `JANUSYNC_EASYPROXY_PASSWORD` | Facoltativi: indirizzo di [EasyProxy](https://github.com/lightwalker01/EasyProxy) raggiungibile dai player, e la sua `API_PASSWORD`. Servono a guardare fuori casa i video di VixSrc, che valgono solo per l'IP del server |
+| `JANUSYNC_EASYPROXY_URL`, `JANUSYNC_EASYPROXY_PASSWORD` | Facoltativi: indirizzo di [EasyProxy](https://github.com/lightwalker01/EasyProxy) raggiungibile dai player, e la sua `API_PASSWORD`. Servono a GanDual e a guardare fuori casa i video di VixSrc, che valgono solo per l'IP del server |
+| `JANUSYNC_EASYPROXY_INTERNAL_URL` | Facoltativo: indirizzo di EasyProxy per le richieste di JanuSync, se diverso da quello dei player, per esempio `http://easyproxy:7860` |
 | `JANUSYNC_PORT`, `JANUSYNC_DATA` | Porta (7979) e cartella dei dati |
 
 ## Prova in Codespaces

@@ -42,7 +42,7 @@ test('una ricerca troppo lunga viene interrotta', async () => {
 test('fonti spente, senza accesso o in altro ordine', () => {
   const ids = (options) => setup(options).search.active().map(({ id }) => id);
   assert.deepEqual(ids({ env: {} }), ['vixsrc', 'guardoserie', 'raiplay']);
-  assert.deepEqual(ids({ saved: { sources: [{ id: 'raiplay', enabled: true }, { id: 'vixsrc', enabled: false }, { id: 'sparita', enabled: true }] } }), ['raiplay', 'altadefinizione', 'guardoserie']);
+  assert.deepEqual(ids({ saved: { version: 2, sources: [{ id: 'raiplay', enabled: true }, { id: 'vixsrc', enabled: false }, { id: 'sparita', enabled: true }] } }), ['raiplay', 'altadefinizione', 'guardoserie']);
 });
 
 test('il sito di una fonte si può cambiare dalle impostazioni', async () => {

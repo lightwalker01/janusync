@@ -22,7 +22,7 @@ const file = (name, type) => ({ status: 200, type, body: readFileSync(new URL(`w
 const font = (name) => ({ ...file(`fonts/${name}.woff2`, 'font/woff2'), headers: { 'Cache-Control': 'max-age=604800' } });
 const FILES = new Map([
   ['/', file('index.html', 'text/html; charset=utf-8')],
-  ...['page', 'dom', 'device'].map((name) => [`/web/${name}.js`, file(`${name}.js`, 'text/javascript; charset=utf-8')]),
+  ...['page', 'dom', 'device', 'prepare'].map((name) => [`/web/${name}.js`, file(`${name}.js`, 'text/javascript; charset=utf-8')]),
   ['/web/hls.js', file('../lib/hls.js', 'text/javascript; charset=utf-8')], // lo stesso codice del server
   ['/web/style.css', file('style.css', 'text/css; charset=utf-8')],
   ['/web/logo.svg', file('logo.svg', 'image/svg+xml')],
@@ -54,6 +54,7 @@ export class Admin {
     if (path === '/api/login') return method === 'POST' ? this.#login(request, origin) : json({ error: 'metodo non ammesso' }, 405);
     if (!this.#sessions.get(Admin.#token(headers))) return json({ error: 'accesso richiesto' }, 401);
     if (path === '/api/logout' && method === 'POST') return this.#logout(headers);
+    if (path.startsWith('/api/prepare/') && (method === 'GET' || method === 'POST')) return this.#prepare(path.split('/').slice(3), method === 'POST');
     if (method !== 'GET') return json({ error: 'metodo non ammesso' }, 405);
 
     const base = `${origin}/${this.#config.keys[0].value}`;
@@ -111,16 +112,35 @@ export class Admin {
     }
   }
 
-  async #test([id, ...parts], base) {
+  #requested([id, ...parts]) {
     const query = Query.create(...parts);
     const source = this.#search.active().find((candidate) => candidate.id === id);
-    if (!query || !source) return json({ error: 'richiesta non valida' }, 400);
+    return query && source ? { query, source, id } : null;
+  }
+
+  /** Con `start` avvia la misura della sincronia, altrimenti dice a che punto è. */
+  async #prepare(parts, start) {
+    const asked = this.#requested(parts);
+    if (!asked) return json({ error: 'richiesta non valida' }, 400);
+    try {
+      const job = start ? await this.#search.prepare(asked.id, asked.query) : this.#search.prepared(asked.id, asked.query);
+      return json(job ?? { running: false, rows: [] });
+    } catch (error) {
+      if (error instanceof SourceError) return json({ error: error.message }, 409);
+      throw error;
+    }
+  }
+
+  async #test(parts, base) {
+    const asked = this.#requested(parts);
+    if (!asked) return json({ error: 'richiesta non valida' }, 400);
+    const { id, query, source } = asked;
     const { ms, error, notes, videos } = await this.#search.test(id, query);
     return json({
       ms, error, notes,
       videos: videos.map(({ video, checks }) => ({
         name: heading(source, video), details: details(video), hls: video.container === 'hls',
-        url: videoLink(base, source, query, video), original: video.original, checks,
+        url: videoLink(base, source, query, video), original: video.original, checks, dual: Boolean(video.pair),
       })),
     });
   }

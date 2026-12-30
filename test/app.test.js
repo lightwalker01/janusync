@@ -95,6 +95,13 @@ test('plugin: una fonte spenta sparisce', async () => {
   other.close();
 });
 
+test('impostazioni: l\'ordine salvato dalla versione 1 non era una scelta', () => {
+  const saved = [{ id: 'raiplay', enabled: false }, { id: 'vixsrc', enabled: true }, { id: 'gandual', enabled: true }];
+  const order = (version) => new Config('/non/usato', { version, sources: saved }, SOURCES, {}).sources.map(({ id, enabled }) => (enabled ? id : `-${id}`));
+  assert.deepEqual(order(1), ['gandual', 'vixsrc', 'altadefinizione', 'guardoserie', '-raiplay']);
+  assert.deepEqual(order(2), ['-raiplay', 'vixsrc', 'altadefinizione', 'guardoserie', 'gandual']);
+});
+
 test('indirizzo pubblico e intestazione Host falsa', async () => {
   const other = await open({}, { publicUrl: 'https://casa.example/' });
   assert.match(await (await fetch(`${other.base}/nuvio/vixsrc.js`)).text(), new RegExp(`"https://casa\\.example/${KEY}/nuvio/vixsrc"`));

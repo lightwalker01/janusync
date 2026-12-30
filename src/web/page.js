@@ -1,5 +1,6 @@
 import { deviceTest } from './device.js';
 import { element, status } from './dom.js';
+import { prepareTitle } from './prepare.js';
 
 const $ = (id) => document.getElementById(id);
 const seconds = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
@@ -80,9 +81,16 @@ function test(path) {
     draw(status('', 'In corso'));
     api(`test/${source.id}/${path}`).then(({ ms, error, notes, videos }) => {
       if (error) draw(status('error', `${error}, ${seconds(ms)}`));
-      else if (!videos.length) draw(status('', `Non trovato, ${seconds(ms)}`));
-      else draw(status('ok', `Trovato, ${seconds(ms)}`), ...videos.map(videoRow),
-        notes.length && element('small', { className: 'details', textContent: notes.join('\n') }));
+      else {
+        const rows = videos.map(videoRow);
+        // Dopo la preparazione cambia solo lo stato scritto accanto a ogni video.
+        const refresh = async () => (await api(`test/${source.id}/${path}`)).videos
+          .forEach(({ details }, index) => rows[index]?.querySelector('.details').replaceChildren(details));
+        const outcome = rows.length ? 'Trovato' : notes.length ? 'Nessun video proposto' : 'Non trovato';
+        draw(status(rows.length ? 'ok' : '', `${outcome}, ${seconds(ms)}`), ...rows,
+          videos.some(({ dual }) => dual) && prepareTitle(`${source.id}/${path}`, api, refresh),
+          notes.length && element('small', { className: 'details', textContent: notes.join('\n') }));
+      }
     }).catch((error) => draw(status('error', error.message)));
     return card;
   }));
@@ -93,7 +101,7 @@ function videoRow({ name, details, url, checks, ...video }) {
   return element('div', { className: 'video' },
     element('b', { textContent: name }),
     element('small', { className: 'details', textContent: details }),
-    element('ul', { className: 'checks' }, ...checks.map((check) => element('li', {},
+    checks.length && element('ul', { className: 'checks' }, ...checks.map((check) => element('li', {},
       status(check.ok ? 'ok' : 'error', `${check.name}: ${check.ok ? 'si apre' : 'non si apre'}`),
       element('small', { textContent: check.ok ? check.used : `${check.used}. Si ferma qui: ${check.reason}` })))),
     element('div', { className: 'row' }, copyButton('Copia link del video', url, code)), code, deviceTest({ url, ...video }));

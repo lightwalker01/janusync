@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { Admin } from './admin.js';
 import { addonManifest, addonStream } from './formats/addon.js';
 import { isOriginal } from './formats/label.js';
-import { videoLink } from './formats/links.js';
+import { videoLink, videoName } from './formats/links.js';
 import { pluginCode, pluginManifest, pluginStream } from './formats/nuvio.js';
 import { Query } from './query.js';
 
@@ -98,10 +98,12 @@ export class App {
 
   /** Playlist con una sola qualità. Non viene conservata: a ogni apertura contiene link appena rinnovati. */
   async #playlist([id, ...rest]) {
-    const quality = rest.pop()?.replace(/\.m3u8$/, '');
+    const name = rest.pop()?.replace(/\.m3u8$/, '');
     const query = Query.create(...rest);
     const videos = query ? await this.#search.one(id, query) : [];
-    const video = videos.find((candidate) => candidate.playlist && candidate.quality === quality);
+    const video = videos.find((candidate) => (candidate.target || candidate.playlist) && videoName(candidate) === name);
+    // Due fonti unite: la playlist la prepara EasyProxy, qui si manda a un suo link appena creato.
+    if (video?.target) return { ...text('', 'text/plain; charset=utf-8'), status: 302, headers: { ...OPEN, Location: video.target } };
     return video ? text(video.playlist, 'application/vnd.apple.mpegurl') : NOT_FOUND;
   }
 

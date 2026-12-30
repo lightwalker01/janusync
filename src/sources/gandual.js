@@ -1,0 +1,108 @@
+import { createHash } from 'node:crypto';
+import { MasterPlaylist } from '../lib/hls.js';
+import { SourceError } from '../net/client.js';
+
+const MAX_VARIANTS = 2;
+const MIN_LINES = 720;
+const STATES = {
+  ready: 'Sincronia pronta', missing: 'Sincronia da misurare: primo avvio lento',
+  failed: 'Sincronia non riuscita: riprova da Prepara questo titolo', unknown: 'Sincronia non verificata',
+};
+const MAIN_SERVER = 'miami';
+const digest = (text, length) => createHash('sha1').update(text).digest('hex').slice(0, length);
+const lines = ({ quality }) => Number.parseInt(quality, 10) || 0;
+const describe = ({ quality, codecs, bandwidth }) => ({ container: 'hls', quality, codecs, bitrate: bandwidth });
+
+/**
+ * Video di Movy, fino al 4K, con l'audio italiano di VixSrc. Li unisce EasyProxy, che ne misura lo sfasamento.
+ * Compare solo se migliora VixSrc. Se l'audio italiano non c'è, resta il video con l'audio originale.
+ */
+export class GanDual {
+  id = 'gandual';
+  name = 'GanDual Movy';
+  description = 'Film e serie fino al 4K, audio italiano';
+  site = 'https://www.movy.sx';
+  needsEasyProxy = true;
+  ipBound = true;
+
+  async find(query, context) {
+    const [opened, italian] = await Promise.all([this.#open(query, context), GanDual.#italian(context)]);
+    if (!opened) return [];
+    const { master, headers, url, source } = opened;
+    const languages = master.languages('AUDIO');
+    const tracks = { audio: languages.length ? languages : ['originale'], subtitles: master.languages('SUBTITLES') };
+    // Qualità non dichiarata: senza altre versioni è meglio di niente.
+    if (!master.variants.length) return italian ? [] : [{ container: 'hls', url, headers, quality: '', ...tracks }];
+    const best = GanDual.#useful(master, italian);
+
+    const originals = best.map((variant) => ({ ...describe(variant), playlist: master.only(variant), headers, ...tracks }));
+    if (!italian) return originals;
+    const joined = await Promise.all(best.map((variant) => GanDual.#join(variant, source, italian, context.easyproxy)));
+    // Se una misura è già fallita si può riprovare, ma accanto serve qualcosa che si apra di sicuro.
+    return [...joined.map(({ video }) => video), ...originals.filter((_, index) => joined[index].state === 'failed')];
+  }
+
+  /** Le qualità che vale la pena proporre: da 720p in su e, con l'italiano, superiori a quella di VixSrc. */
+  static #useful(master, italian) {
+    return master.best(MAX_VARIANTS).filter((variant) => lines(variant) >= MIN_LINES && (!italian || lines(variant) > lines(italian)));
+  }
+
+  /** Per la prova di un titolo: tutto ciò che la playlist dichiara, e se c'è l'audio italiano. */
+  async inspect(query, context) {
+    const [opened, italian] = await Promise.all([this.#open(query, context), GanDual.#italian(context)]);
+    if (!opened) return [];
+    const variants = opened.master.variants.map(({ width, height, codecs, bandwidth }) => `${width}x${height} ${codecs.join('/')} ${(bandwidth / 1e6).toFixed(1)} Mbps`);
+    return [
+      `Server di Movy: ${opened.source.server}`, `Qualità di Movy: ${variants.join(', ') || 'non dichiarate'}`,
+      `Audio italiano di VixSrc: ${italian ? `presente, ${italian.quality || 'qualità non dichiarata'}` : 'assente'}`,
+      italian && !GanDual.#useful(opened.master, italian).length && 'Movy non migliora VixSrc: nessun video proposto',
+    ].filter(Boolean);
+  }
+
+  static async #join(variant, { page, link, server }, italian, easyproxy) {
+    const { width, height } = variant;
+    // Gli stessi valori che EasyProxy ricaverebbe da solo: così l'archivio delle sincronie è in comune con i suoi link.
+    const identity = `movy|${page}`;
+    // Un altro server ha un altro file, forse con tempi diversi: gli serve una misura propria.
+    const file = `video|${identity}${server === MAIN_SERVER ? '' : `?server=${server}`}`;
+    const pair = {
+      video: { extractor: 'movy', d: link, warp: 'off' },
+      // Il link lo ha già trovato JanuSync: l'estrattore di EasyProxy su alcuni server è fermato da Cloudflare.
+      audio: { url: italian.original ?? italian.url, headers: italian.headers, warp: 'off' }, audio_lang: 'ita',
+      resolution: width >= 3800 || height >= 2144 ? 2160 : height, media_key: digest(identity, 24), video_fingerprint: digest(file, 20),
+    };
+    const state = await easyproxy.syncState(pair);
+    return { state, video: { ...describe(variant), pair, target: easyproxy.dual(pair), audio: ['ITA'], subtitles: italian.subtitles, note: STATES[state] } };
+  }
+
+  /** @returns {Promise<object|null>} un video di VixSrc con l'audio italiano */
+  static async #italian({ other }) {
+    try {
+      return (await other('vixsrc')).find(({ audio }) => audio.includes('ITA')) ?? null;
+    } catch (error) {
+      if (error instanceof SourceError) return null;
+      throw error;
+    }
+  }
+
+  /** Il link lo ricava l'estrattore di EasyProxy; qui si legge solo la playlist. */
+  async #open(query, { http, title, easyproxy, signal }) {
+    const info = await title().catch((error) => { if (error instanceof SourceError) return null; throw error; });
+    const id = query.id.startsWith('tt') ? info?.tmdbId : query.id;
+    if (!id) return null;
+    const page = `${this.site}/${query.isTv ? `tv/${id}/${query.season}/${query.episode}` : `movie/${id}`}`;
+    // Titolo, anno e ID IMDb servono solo ai server secondari di Movy.
+    const link = new URL(page);
+    for (const [name, value] of [['title', info?.original || info?.name], ['year', info?.year], ['imdb', info?.imdbId]]) if (value) link.searchParams.set(name, value);
+    const found = await easyproxy.extract('movy', link.href, signal);
+    if (!found) return null;
+
+    const { url, headers, manifest } = found;
+    const server = (found.page && new URL(found.page).searchParams.get('server')) || MAIN_SERVER;
+    if (found.page) link.searchParams.set('server', server); // in riproduzione serve lo stesso file
+    const text = manifest ?? (await http.media(url, { headers: Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value])) }))?.text;
+    const master = MasterPlaylist.parse(text, url);
+    if (!master) throw new SourceError('playlist di Movy non valida');
+    return { master, headers, url, source: { page, link: link.href, server } };
+  }
+}

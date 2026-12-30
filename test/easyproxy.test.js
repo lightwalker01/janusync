@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDecipheriv, createHash } from 'node:crypto';
+import { setTimeout as wait } from 'node:timers/promises';
+import { easyProxy, limitedVixsrc } from './fixtures/sites.js';
 import { ENV, film, open, setup } from './helpers.js';
 
 const BASE = 'https://casa.example/easy';
@@ -8,9 +10,9 @@ const PASSWORD = 'segreta-e-lunga';
 const env = { ...ENV, JANUSYNC_EASYPROXY_URL: `${BASE}/`, JANUSYNC_EASYPROXY_PASSWORD: PASSWORD };
 
 /** Come `open_state` in EasyProxy: 16 byte di nonce, 16 di controllo, poi il testo cifrato. */
-function unseal(link) {
+function unseal(link, path = '/proxy/hls/manifest.m3u8') {
   const [address, token] = link.split('?sx=');
-  assert.equal(address, `${BASE}/proxy/hls/manifest.m3u8`);
+  assert.equal(address, BASE + path);
   const raw = Buffer.from(token, 'base64url');
   const key = createHash('sha256').update(`easyproxy-state-v1:proxy-url-v1:${PASSWORD}`).digest();
   const cipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 16)).setAuthTag(raw.subarray(16, 32));
@@ -22,7 +24,7 @@ test('EasyProxy: la playlist di VixSrc contiene solo link cifrati e validi un gi
   const [{ playlist, headers, original, note, quality }] = await setup({ env }).search.one('vixsrc', film());
   assert.deepEqual([headers, original, note, quality], [undefined, undefined, 'Tramite EasyProxy', '1080p']);
   assert.doesNotMatch(playlist, new RegExp(`vixsrc|${PASSWORD}`));
-  const links = playlist.match(/https:[^"\n]+/g).map(unseal);
+  const links = playlist.match(/https:[^"\n]+/g).map((link) => unseal(link));
   assert.equal(links.length, 5, 'video, due audio, due sottotitoli');
   const { exp, ...video } = links.at(-1);
   assert.deepEqual([video.d, video.direct_hls, video.warp, video.h_Referer], ['https://vixsrc.to/playlist/1?rendition=1080p', '1', 'off', 'https://vixsrc.to/']);
@@ -38,17 +40,193 @@ test('EasyProxy: un link diretto resta un link, senza playlist', async () => {
   assert.equal('playlist' in video, false);
 });
 
-test('EasyProxy: nell\'addon cambia solo VixSrc', async () => {
+test('EasyProxy: nell\'addon cambiano solo VixSrc e GanDual', async () => {
   const app = await open({ env });
-  const { streams } = await (await fetch(`${app.base}/stream/movie/tt1375666.json`)).json();
+  const all = (await (await fetch(`${app.base}/stream/movie/tt1375666.json`)).json()).streams;
+  const streams = all.filter(({ name }) => !name.includes('GanDual'));
+  assert.deepEqual(all.slice(0, 2).map(({ name }) => name), ['JanuSync\nGanDual Movy 2160p', 'JanuSync\nVixSrc 1080p'], 'GanDual per primo, solo dove migliora VixSrc');
+  const play = await fetch(all[0].url, { redirect: 'manual' });
+  assert.equal(all[0].url, `${app.base}/play/gandual/movie/tt1375666/2160p-ita.m3u8`);
+  assert.deepEqual([play.status, play.headers.get('access-control-allow-origin')], [302, '*']);
+  assert.ok(unseal(play.headers.get('location'), '/dual/manifest.m3u8').d);
   assert.equal(streams[0].url, `${app.base}/play/vixsrc/movie/tt1375666/1080p.m3u8`);
   assert.equal(streams[0].behaviorHints.proxyHeaders, undefined, 'le intestazioni le aggiunge EasyProxy');
   assert.match(streams[0].description, /Tramite EasyProxy$/);
-  assert.ok(streams.slice(2).every(({ url, description }) => !url.includes('sx=') && !description.includes('EasyProxy')));
+  const others = streams.slice(2);
+  assert.ok(others.length && others.every(({ url, description }) => !url.includes('sx=') && !description.includes('EasyProxy')));
   assert.match(await (await fetch(streams[0].url)).text(), /^https:\/\/casa\.example\/easy\/proxy\/hls\/manifest\.m3u8\?sx=/m);
   app.close();
 });
 
 test('EasyProxy: indirizzo e password vanno insieme', () => {
   assert.throws(() => setup({ env: { ...ENV, JANUSYNC_EASYPROXY_URL: BASE } }), /servono sia/);
+});
+
+/** VixSrc fino a 720p: GanDual ha da offrire sia il 4K sia il 1080p. */
+const limited = { 'vixsrc.to': limitedVixsrc };
+/** VixSrc senza il titolo, quindi senza audio italiano. */
+const noItalian = { 'vixsrc.to': () => ({ status: 404, headers: {}, text: '' }) };
+const PREPARED = /^(pronta|era già pronta)$/;
+
+/** Aspetta la fine di una preparazione. */
+async function finished(search, query = film()) {
+  for (let turn = 0; turn < 100; turn++) {
+    const job = search.prepared('gandual', query);
+    if (!job.running) return job.rows.map(({ name, state, text }) => [name, state, text]);
+    await wait(10);
+  }
+  throw new Error('la preparazione non finisce');
+}
+
+test('GanDual: 4K e 1080p con l\'audio italiano, in un link che apre solo quella coppia', async () => {
+  const { search, log } = setup({ env, sites: limited, extractor: easyProxy({ archive: new Map([[2160, 'ok']]) }) });
+  const videos = await search.one('gandual', film('tt1375666'));
+  assert.deepEqual(videos.map(({ quality, audio, note }) => [quality, audio, note]), [
+    ['2160p', ['ITA'], 'Sincronia pronta'], ['1080p', ['ITA'], 'Sincronia da misurare: primo avvio lento']]);
+  const { exp, d } = unseal(videos[1].target, '/dual/manifest.m3u8');
+  // Valori calcolati come `_stable_spec_id` di EasyProxy: se cambiano, le sincronie già misurate non si ritrovano.
+  const { audio, ...pair } = JSON.parse(Buffer.from(d, 'base64url'));
+  assert.match(audio.url, /^https:\/\/vixsrc\.to\/playlist\/.+token=/, 'link già firmato, senza l\'estrattore di EasyProxy');
+  assert.deepEqual([audio.headers.Referer, audio.warp, audio.extractor], ['https://vixsrc.to/', 'off', undefined]);
+  assert.deepEqual(pair, {
+    video: { extractor: 'movy', d: 'https://www.movy.sx/movie/27205?title=Inception&year=2010&imdb=tt1375666&server=miami', warp: 'off' },
+    audio_lang: 'ita', resolution: 800, media_key: 'b1c043bc8444b8a632cbe80a', video_fingerprint: 'c47ae101319660dd6478',
+  });
+  assert.ok(Math.abs(exp - Date.now() / 1000 - 86_400) < 60);
+  assert.doesNotMatch(log.join(), new RegExp(PASSWORD));
+});
+
+test('GanDual: senza audio italiano, o se la misura è già fallita, c\'è la versione originale', async () => {
+  const { search } = setup({ env, sites: noItalian });
+  const videos = await search.one('gandual', film());
+  assert.deepEqual(videos.map(({ quality, audio, note }) => [quality, audio, note]), [['2160p', ['originale'], 'Tramite EasyProxy'], ['1080p', ['originale'], 'Tramite EasyProxy']]);
+  const { d, h_Referer: referer } = unseal(videos[0].playlist.match(/^https:.+$/m)[0]);
+  assert.deepEqual([d, referer], ['https://video.movy.example/27205/uhd.m3u8', 'https://www.movy.sx/']);
+  await assert.rejects(search.prepare('gandual', film()), /nulla da preparare/);
+
+  const failed = await setup({ env, sites: limited, extractor: easyProxy({ archive: new Map([[2160, 'incompatible']]) }) }).search.one('gandual', film());
+  assert.deepEqual(failed.map(({ quality, audio }) => [quality, audio[0]]), [['2160p', 'ITA'], ['1080p', 'ITA'], ['2160p', 'originale']]);
+});
+
+test('GanDual: dopo una misura fallita, versione italiana e originale hanno link diversi', async () => {
+  const app = await open({ env, extractor: easyProxy({ archive: new Map([[2160, 'incompatible']]) }) });
+  const { streams } = await (await fetch(`${app.base}/stream/movie/tt1375666.json`)).json();
+  const [italian, original] = streams;
+  assert.deepEqual([italian.name, original.name], ['JanuSync\nGanDual Movy 2160p', 'JanuSync\nGanDual Movy 2160p (originale)']);
+  assert.notEqual(italian.behaviorHints.bingeGroup, original.behaviorHints.bingeGroup);
+  assert.equal((await fetch(italian.url, { redirect: 'manual' })).status, 302);
+  const played = await fetch(original.url, { redirect: 'manual' });
+  assert.equal(played.status, 200);
+  assert.match(await played.text(), /RESOLUTION=3840x1600/);
+  app.close();
+});
+
+test('GanDual: prova di un titolo', async () => {
+  const { notes, videos } = await setup({ env, sites: limited }).search.test('gandual', film());
+  assert.deepEqual(notes, ['Server di Movy: miami', 'Qualità di Movy: 3840x1600 H.264/AAC 16.0 Mbps, 1920x800 H.264/AAC 6.0 Mbps, 1280x534 H.264/AAC 3.0 Mbps', 'Audio italiano di VixSrc: presente, 720p']);
+  assert.deepEqual(videos.map(({ checks }) => checks), [[], []], 'il video unito esiste solo in EasyProxy');
+  const relayed = await setup({ env }).search.test('vixsrc', film());
+  assert.deepEqual(relayed.videos[0].checks.map(({ name, ok }) => [name, ok]), [['Dal server', true]]);
+});
+
+test('GanDual: un altro server di Movy ha una misura propria', async () => {
+  const manifest = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080\nhttps://video.movy.example/altro/1080.m3u8\n';
+  const found = { source_page: 'https://www.movy.sx/movie/27205?server=boise', manifest };
+  const [video, ...others] = await setup({ env, sites: limited, extractor: easyProxy({ found }) }).search.one('gandual', film());
+  assert.deepEqual([video.quality, video.pair.resolution, others.length], ['1080p', 1080, 0], 'dalla playlist preparata da EasyProxy');
+  assert.match(video.pair.video.d, /server=boise$/);
+  assert.equal(video.pair.media_key, 'b1c043bc8444b8a632cbe80a');
+  assert.equal(video.pair.video_fingerprint, '763977b73762513bf35c');
+});
+
+test('GanDual: compare solo se migliora VixSrc', async () => {
+  const offers = async (options) => (await setup({ env, ...options }).search.one('gandual', film())).map(({ quality }) => quality);
+  const only = (size) => ({ found: { manifest: size ? `#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=${size}\na.m3u8\n` : '#EXTM3U\n#EXTINF:4,\n0.ts\n' } });
+  assert.deepEqual(await offers(), ['2160p'], 'VixSrc ha già il 1080p');
+  assert.deepEqual(await offers({ sites: limited, extractor: easyProxy(only('1280x690')) }), [], 'stessa qualità');
+  assert.deepEqual(await offers({ sites: limited, extractor: easyProxy(only()) }), [], 'qualità ignota');
+  assert.deepEqual(await offers({ sites: noItalian, extractor: easyProxy(only()) }), [''], 'senza italiano è meglio di niente');
+  assert.deepEqual(await offers({ sites: noItalian, extractor: easyProxy(only('640x360')) }), [], 'sotto i 720p mai');
+  const { error, videos, notes } = await setup({ env, sites: limited, extractor: easyProxy(only('1280x690')) }).search.test('gandual', film());
+  assert.deepEqual([error, videos.length, notes.at(-1)], [undefined, 0, 'Movy non migliora VixSrc: nessun video proposto']);
+});
+
+test('GanDual: funziona anche con un EasyProxy che non indica il server', async () => {
+  const [video] = await setup({ env, sites: limited, extractor: easyProxy({ found: { source_page: undefined } }) }).search.one('gandual', film());
+  assert.equal(video.pair.video_fingerprint, 'c47ae101319660dd6478');
+  assert.doesNotMatch(video.pair.video.d, /server=/);
+});
+
+test('GanDual: la preparazione misura ogni qualità, una volta sola', async () => {
+  const asked = [];
+  const archive = new Map([[2160, 'ok']]);
+  const { search } = setup({ env, sites: limited, saveTime: 0, extractor: easyProxy({ archive, asked }) });
+  assert.equal(search.prepared('gandual', film()), null);
+  const [first, again] = await Promise.all([search.prepare('gandual', film()), search.prepare('gandual', film())]);
+  assert.equal(first, again, 'due richieste uguali seguono lo stesso lavoro');
+  assert.deepEqual(await finished(search), [['2160p', 'ok', 'era già pronta'], ['1080p', 'ok', 'pronta']]);
+  assert.deepEqual(asked.map(({ resolution }) => resolution), [2160, 800]);
+  assert.ok((await search.one('gandual', film())).every(({ note }) => note === 'Sincronia pronta'), 'il risultato di prima non resta in memoria');
+});
+
+test('GanDual: una qualità che non si sincronizza non ferma le altre', async () => {
+  const measure = ({ resolution }) => (resolution === 2160 ? { status: 'error', detail: 'DUAL sync failed' } : { status: 'ok', sync: { status: 'ok' } });
+  const { search } = setup({ env, sites: limited, saveTime: 0, extractor: easyProxy({ measure }) });
+  await search.prepare('gandual', film());
+  const rows = await finished(search);
+  assert.deepEqual(rows[0], ['2160p', 'error', 'EasyProxy, misura: HTTP 409 DUAL sync failed']);
+  assert.match(rows[1][2], PREPARED);
+});
+
+test('GanDual: un errore passeggero della fonte si riprova una volta', async () => {
+  const outcome = async (options) => {
+    const asked = [];
+    const { search } = setup({ env, saveTime: 0, extractor: easyProxy({ asked, ...options }) }); // solo il 4K
+    await search.prepare('gandual', film());
+    return [(await finished(search))[0].slice(1), asked.length];
+  };
+  const down = { status: 'error', detail: 'source returned HTTP 503', code: 502 };
+  let calls = 0;
+  assert.deepEqual(await outcome({ measure: () => (++calls === 1 ? down : { status: 'ok', sync: { status: 'ok' } }) }), [['ok', 'pronta'], 2]);
+  assert.deepEqual(await outcome({ measure: () => ({ ...down, saved: true }), broken: true }), [['ok', 'pronta'], 2], 'la misura c\'è: falliscono i passaggi dopo');
+  assert.deepEqual(await outcome({ measure: () => ({ ...down, saved: true }) }), [['ok', 'pronta'], 2], 'al secondo tentativo la misura è già in archivio');
+  assert.deepEqual(await outcome({ measure: () => down }), [['error', 'EasyProxy, misura: HTTP 502 source returned HTTP 503'], 2]);
+  assert.deepEqual(await outcome({ measure: () => ({ status: 'error', detail: 'DUAL sync failed' }) }), [['error', 'EasyProxy, misura: HTTP 409 DUAL sync failed'], 1], 'una misura non riuscita non si ripete');
+});
+
+test('GanDual: preparazione dalla pagina', async () => {
+  const app = await open({ env, sites: limited, saveTime: 0, saved: { password: 'abcd-efgh-jkmn' } });
+  const address = `${app.root}/api/prepare/gandual/movie/27205`;
+  assert.equal((await fetch(address, { method: 'POST' })).status, 401);
+  const login = await fetch(`${app.root}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"password":"abcd-efgh-jkmn"}' });
+  const headers = { cookie: login.headers.get('set-cookie').split(';')[0] };
+  assert.deepEqual(await (await fetch(address, { headers })).json(), { running: false, rows: [] });
+  const job = await (await fetch(address, { method: 'POST', headers })).json();
+  assert.deepEqual([job.running, job.rows.map(({ name }) => name)], [true, ['2160p', '1080p']]);
+  await finished(app.search);
+  assert.equal((await (await fetch(address, { headers })).json()).running, false);
+  assert.equal((await fetch(`${app.root}/api/prepare/gandual/movie/x`, { method: 'POST', headers })).status, 400);
+  const missing = await fetch(`${app.root}/api/prepare/vixsrc/movie/27205`, { method: 'POST', headers });
+  assert.deepEqual([missing.status, (await missing.json()).error], [409, 'Per questo titolo non c\'è nulla da preparare.']);
+  app.close();
+});
+
+test('EasyProxy: le richieste del server usano l\'indirizzo interno, i link quello pubblico', async () => {
+  const addresses = [];
+  const extractor = (address, options) => { addresses.push(address); return easyProxy()(address, options); };
+  const [video] = await setup({ env: { ...env, JANUSYNC_EASYPROXY_INTERNAL_URL: 'http://easyproxy:7860' }, extractor }).search.one('gandual', film());
+  assert.ok(addresses.length === 2 && addresses.every((address) => address.startsWith('http://easyproxy:7860/')));
+  assert.ok(video.target.startsWith(`${BASE}/dual/`));
+});
+
+test('GanDual: assente senza EasyProxy, e un errore dice cosa non va', async () => {
+  assert.ok(!setup().search.active().some(({ id }) => id === 'gandual'));
+  const failure = async (extractor, query = film()) => (await setup({ env, sites: limited, extractor }).search.test('gandual', query)).error;
+  assert.equal(await failure(undefined, film('555')), undefined, 'titolo che Movy non ha: non è un errore');
+  assert.equal(await failure(undefined, film('603')), 'EasyProxy, estrattore movy: HTTP 500 Movy: no playable playlist link');
+  assert.equal(await failure(async () => new Response('', { status: 401 })), 'EasyProxy: password non valida');
+  assert.equal(await failure(async () => new Response('<html>accesso', { status: 302 })), 'EasyProxy, estrattore movy: HTTP 302');
+  assert.equal(await failure(async () => new Response('{"error": "titolo assente"}', { status: 404 })), 'EasyProxy, estrattore movy: HTTP 404 titolo assente');
+  assert.equal(await failure(async () => new Response('<html>')), 'EasyProxy: risposta non valida');
+  assert.equal(await failure(async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); }), 'EasyProxy non risponde: ECONNREFUSED');
 });

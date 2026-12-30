@@ -1,5 +1,5 @@
 import { details, heading } from './label.js';
-import { subtitleList } from './links.js';
+import { subtitleList, videoName } from './links.js';
 
 export const addonManifest = ({ version, description }) => ({
   id: 'lightwalker01.janusync', version, name: 'JanuSync', description,
@@ -16,6 +16,6 @@ export const addonStream = (source, video, url) => ({
     ...(video.headers && { notWebReady: true, proxyHeaders: { request: video.headers } }),
     ...(video.size && { videoSize: video.size }),
     // Con lo stesso gruppo, all'episodio dopo il player sceglie da solo la stessa fonte e qualità.
-    bingeGroup: `janusync-${source.id}-${video.quality || 'auto'}`,
+    bingeGroup: `janusync-${source.id}-${videoName(video)}`,
   },
 });

@@ -17,6 +17,8 @@ services:
       # Facoltativi: EasyProxy, per guardare fuori casa i video che valgono solo per l'IP del server.
       JANUSYNC_EASYPROXY_URL: ${JANUSYNC_EASYPROXY_URL:-}
       JANUSYNC_EASYPROXY_PASSWORD: ${JANUSYNC_EASYPROXY_PASSWORD:-}
+      # Se diverso da quello usato dai player, per esempio http://easyproxy:7860 nella stessa rete Docker.
+      JANUSYNC_EASYPROXY_INTERNAL_URL: ${JANUSYNC_EASYPROXY_INTERNAL_URL:-}
     volumes:
       - janusync-data:/data
     mem_limit: 192m

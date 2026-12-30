@@ -11,8 +11,11 @@ const PLAYERS = [
   { name: 'Da un altro sito', used: 'Stremio Web', headers: () => ({ origin: STREMIO_WEB, referer: `${STREMIO_WEB}/` }), browser: true },
 ];
 
+/** Se il video passa da EasyProxy conta solo che il server riesca ad aprirlo. */
+const RELAYED = [{ ...PLAYERS[0], name: 'Dal server', used: 'Poi il video passa da EasyProxy, per ogni player' }];
+
 /** Apre un video come farebbe ogni player, fino al primo pezzo e senza scaricarlo. */
-export const probe = (video, http) => Promise.all(PLAYERS.map(async ({ name, used, headers, browser }) => {
+export const probe = (video, http, relayed = false) => Promise.all((relayed ? RELAYED : PLAYERS).map(async ({ name, used, headers, browser }) => {
   try {
     await open(video, http, headers(video), browser);
     return { name, used, ok: true };
