@@ -38,17 +38,39 @@ test('EasyProxy: un link diretto resta un link, senza playlist', async () => {
   assert.equal('playlist' in video, false);
 });
 
-test('EasyProxy: nell\'addon cambia solo VixSrc', async () => {
+test('EasyProxy: nell\'addon cambiano solo VixSrc e GanDual', async () => {
   const app = await open({ env });
   const { streams } = await (await fetch(`${app.base}/stream/movie/tt1375666.json`)).json();
   assert.equal(streams[0].url, `${app.base}/play/vixsrc/movie/tt1375666/1080p.m3u8`);
   assert.equal(streams[0].behaviorHints.proxyHeaders, undefined, 'le intestazioni le aggiunge EasyProxy');
   assert.match(streams[0].description, /Tramite EasyProxy$/);
-  assert.ok(streams.slice(2).every(({ url, description }) => !url.includes('sx=') && !description.includes('EasyProxy')));
+  const others = streams.slice(2).filter(({ name }) => !name.includes('GanDual'));
+  assert.ok(others.length && others.every(({ url, description }) => !url.includes('sx=') && !description.includes('EasyProxy')));
   assert.match(await (await fetch(streams[0].url)).text(), /^https:\/\/casa\.example\/easy\/proxy\/hls\/manifest\.m3u8\?sx=/m);
   app.close();
 });
 
 test('EasyProxy: indirizzo e password vanno insieme', () => {
   assert.throws(() => setup({ env: { ...ENV, JANUSYNC_EASYPROXY_URL: BASE } }), /servono sia/);
+});
+
+test('GanDual: le due qualità migliori di Movy, tramite EasyProxy', async () => {
+  const { search, log } = setup({ env });
+  const videos = await search.one('gandual', film('tt1375666'));
+  assert.deepEqual(videos.map(({ quality, audio, note }) => [quality, audio, note]), [['2160p', ['originale'], 'Tramite EasyProxy'], ['1080p', ['originale'], 'Tramite EasyProxy']]);
+  const { d, h_Referer: referer } = unseal(videos[0].playlist.match(/^https:.+$/m)[0]);
+  assert.deepEqual([d, referer], ['https://video.movy.example/27205/uhd.m3u8', 'https://www.movy.sx/']);
+  assert.deepEqual((await search.test('gandual', film())).notes, ['Qualità di Movy: 3840x1600 H.264/AAC 16.0 Mbps, 1920x800 H.264/AAC 6.0 Mbps, 1280x534 H.264/AAC 3.0 Mbps']);
+  assert.doesNotMatch(log.join(), new RegExp(PASSWORD));
+});
+
+test('GanDual: assente senza EasyProxy, e un errore dice cosa non va', async () => {
+  assert.ok(!setup().search.active().some(({ id }) => id === 'gandual'));
+  const failure = async (extractor, query = film()) => (await setup({ env, extractor }).search.test('gandual', query)).error;
+  assert.equal(await failure(undefined, film('603')), 'EasyProxy, estrattore movy: HTTP 500 Movy: no playable playlist link');
+  assert.equal(await failure(async () => new Response('', { status: 401 })), 'EasyProxy: password non valida');
+  assert.equal(await failure(async () => new Response('<html>accesso', { status: 302 })), 'EasyProxy, estrattore movy: HTTP 302');
+  assert.equal(await failure(async () => new Response('{"error": "titolo assente"}', { status: 404 })), 'EasyProxy, estrattore movy: HTTP 404 titolo assente');
+  assert.equal(await failure(async () => new Response('<html>')), 'EasyProxy: risposta non valida');
+  assert.equal(await failure(async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); }), 'EasyProxy non risponde: ECONNREFUSED');
 });

@@ -17,20 +17,20 @@ export class Search {
   #log;
   #recent = new TtlCache(REUSE);
 
-  constructor({ sources, config, tmdb, transport, timeout = 20_000, log = () => {} }) {
+  constructor({ sources, config, tmdb, transport, easyproxy = config.easyproxy && new EasyProxy(config.easyproxy), timeout = 20_000, log = () => {} }) {
     this.#sources = new Map(sources.map((source) => [source.id, source]));
     this.#config = config;
     this.#tmdb = tmdb;
     this.#transport = transport;
     this.#timeout = timeout;
     this.#log = log;
-    this.#easyproxy = config.easyproxy && new EasyProxy(config.easyproxy);
+    this.#easyproxy = easyproxy;
   }
 
-  /** Fonti accese e con le credenziali che servono, nell'ordine scelto. */
+  /** Fonti accese e con ciò che serve per usarle, nell'ordine scelto. */
   active() {
     return this.#config.sources.filter(({ enabled }) => enabled).map(({ id }) => this.#sources.get(id))
-      .filter(({ id, needsCookie }) => !needsCookie || this.#config.cookies[id]);
+      .filter(({ id, needsCookie, needsEasyProxy }) => (!needsCookie || this.#config.cookies[id]) && (!needsEasyProxy || this.#easyproxy));
   }
 
   /** @returns {Promise<object[]>} i video della fonte; un elenco vuoto anche se la ricerca non riesce */
@@ -68,7 +68,7 @@ export class Search {
 
   async #notes(source, query) {
     try {
-      return await source.inspect?.(query, { http: this.#client(source).http, title: () => this.#tmdb.title(query) }) ?? [];
+      return await source.inspect?.(query, this.#context(source, query, this.#client(source))) ?? [];
     } catch (error) {
       if (error instanceof SourceError) return [`Controllo non riuscito: ${error.message}`];
       throw error;
@@ -97,17 +97,22 @@ export class Search {
     return { signal, http: new SourceClient({ site: chosen, hosts, transport: this.#transport, signal }) };
   }
 
+  /** Ciò che una fonte può usare durante una ricerca. */
+  #context({ id }, query, { http, signal }) {
+    return { http, signal, title: () => this.#tmdb.title(query), cookie: this.#config.cookies[id], easyproxy: this.#easyproxy };
+  }
+
   /** @throws {SourceError} con un messaggio leggibile */
   async #run(source, query) {
     const started = performance.now();
     const report = (outcome) => this.#log(`${source.name} ${query.path}: ${outcome} (${Math.round(performance.now() - started)} ms)`);
-    const { signal, http } = this.#client(source);
+    const client = this.#client(source);
     try {
-      const videos = await source.find(query, { http, title: () => this.#tmdb.title(query), cookie: this.#config.cookies[source.id] });
+      const videos = await source.find(query, this.#context(source, query, client));
       report(videos.length ? `${videos.length} video` : 'non trovato');
       return videos;
     } catch (error) {
-      const known = signal.aborted ? 'tempo scaduto' : error instanceof SourceError && error.message;
+      const known = client.signal.aborted ? 'tempo scaduto' : error instanceof SourceError && error.message;
       // Gli altri errori sono difetti nostri: nel registro serve sapere dove.
       report(known || `errore interno, ${error.stack}`);
       throw new SourceError(known || 'errore interno, i dettagli sono nel registro');

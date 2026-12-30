@@ -91,6 +91,11 @@ export class MasterPlaylist {
 
   #absolute(uri) { return new URL(uri, this.#url).href; }
 
+  /** Le qualità migliori, una variante per ognuna: quella con più dettaglio. */
+  best(max) {
+    return [...new Map(this.variants.toReversed().map((variant) => [variant.quality, variant])).values()].reverse().slice(0, max);
+  }
+
   /** Lingue delle tracce, con italiano e inglese in testa. */
   languages(type) {
     const found = new Set(this.#media.filter((track) => track.TYPE === type).map(languageCode).filter(Boolean));

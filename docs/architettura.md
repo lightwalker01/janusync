@@ -63,6 +63,12 @@ I link di VixSrc valgono solo per l'IP che li ha chiesti (provato il 29 dicembre
 
 Con `JANUSYNC_EASYPROXY_URL` e `JANUSYNC_EASYPROXY_PASSWORD` i video delle fonti con `ipBound = true` passano da EasyProxy, che deve uscire con lo stesso IP di JanuSync. Restano la scelta di una sola qualità e il link permanente `/play/…`: cambiano solo gli indirizzi dentro la playlist, cifrati come `?sx=` e validi 24 ore. Non mostrano né la password né la fonte, e non servono più intestazioni particolari. Le altre fonti non cambiano.
 
+## GanDual Movy
+
+**Stato: misura.** Mostra i video di Movy con il solo audio originale, per sapere quali qualità offre davvero. L'audio italiano unito al video arriva nel passo successivo.
+
+La fonte ha `needsEasyProxy = true`: senza EasyProxy non compare. Il link lo ricava l'estrattore `movy` di EasyProxy (`EasyProxy.extract`), JanuSync legge la playlist e tiene le due qualità migliori. L'indirizzo di EasyProxy è l'unico che JanuSync contatta anche nella rete di casa, perché lo sceglie l'utente; la password viaggia in un'intestazione e non finisce nei messaggi di errore.
+
 ## Aggiungere una fonte
 
 Una classe in `src/sources/`, aggiunta all'elenco in `index.js`:
@@ -86,6 +92,7 @@ export class Esempio {
 - Campi di un video: `container`, `url` oppure `playlist` (testo), `quality`, `audio`; facoltativi `headers`, `subtitles` (lingue), `subtitleFiles` (sottotitoli in file separati), `codecs`, `bitrate`, `size`, `player`, `note`.
 - Facoltativo: `original`, la playlist da cui è ricavata `playlist`, usata solo nelle prove. Il metodo `inspect(query, { http, title })` restituisce righe di testo da mostrare in "Prova titolo".
 - `ipBound = true` nella classe, se i link valgono solo per l'IP del server.
+- `needsEasyProxy = true`, se la fonte funziona solo con EasyProxy: si riceve come `easyproxy` in `find` e `inspect`.
 - `audio` vuoto significa lingua sconosciuta; senza `ITA` il video è segnalato come originale.
 
 ## Rete

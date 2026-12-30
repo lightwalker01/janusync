@@ -43,8 +43,7 @@ export class VixSrc {
 
     const tracks = { audio: master.languages('AUDIO'), subtitles: master.languages('SUBTITLES') };
     if (!master.variants.length) return [{ container: 'hls', url, headers, quality: '', ...tracks }];
-    const best = [...new Map(master.variants.toReversed().map((v) => [v.quality, v])).values()].reverse().slice(0, MAX_VARIANTS);
-    return best.map((variant) => ({
+    return master.best(MAX_VARIANTS).map((variant) => ({
       container: 'hls', playlist: master.only(variant), original: url, headers, ...tracks,
       quality: variant.quality, codecs: variant.codecs, bitrate: variant.bandwidth,
     }));

@@ -143,11 +143,26 @@ function raiplay({ pathname }, { body }) {
   return code ? json({ video: { content_url: `https://mediapolis.rai.it/relinker/relinkerServlet.htm?cont=${code}` } }) : missing;
 }
 
+const MOVY = 'https://video.movy.example/27205/master.m3u8';
+function movy({ pathname }) {
+  if (pathname !== '/27205/master.m3u8') return m3u8('#EXTINF:4,', '/pezzo.ts');
+  return m3u8(...variant(3840, 1600, 16000000, 'uhd.m3u8'), ...variant(1920, 800, 6000000, 'fhd.m3u8'), ...variant(1280, 534, 3000000, 'hd.m3u8'));
+}
+
+/** Estrattore Movy di EasyProxy: conosce un solo film e controlla la password. */
+export async function fakeEasyProxy(address, { headers }) {
+  const { pathname, searchParams } = new URL(address);
+  if (headers['x-api-password'] !== 'segreta-e-lunga') return new Response('{}', { status: 401 });
+  if (!pathname.endsWith('/extractor/video') || searchParams.get('host') !== 'movy') return new Response('', { status: 404 });
+  if (searchParams.get('d') !== 'https://www.movy.sx/movie/27205') return new Response('Movy: no playable playlist https://api.example/x?seed=1', { status: 500 });
+  return Response.json({ destination_url: MOVY, request_headers: { 'User-Agent': 'movy', Referer: 'https://www.movy.sx/' } });
+}
+
 /** Risponde come i siti veri e annota ogni richiesta in `calls`. */
 export function fakeInternet(overrides = {}) {
   const calls = [];
   const sites = {
-    'api.themoviedb.org': tmdb, 'vixsrc.to': vixsrc, 'guardoseries.autos': guardoserie, 'uqload.vc': uqload, 'www.raiplay.it': raiplay,
+    'api.themoviedb.org': tmdb, 'vixsrc.to': vixsrc, 'video.movy.example': movy, 'guardoseries.autos': guardoserie, 'uqload.vc': uqload, 'www.raiplay.it': raiplay,
     'loadm.cam': () => json({ url: 'https://s9.loadm-cdn.example.net/film/master.m3u8' }),
     's7.video-cdn.example.org': () => m3u8(...variant(1280, 720, 3000000, 'v.m3u8')),
     's9.loadm-cdn.example.net': () => m3u8(...variant(1920, 1080, 6000000, 'v.m3u8')),
