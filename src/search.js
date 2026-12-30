@@ -32,10 +32,23 @@ export class Search {
   }
 
   /** Fonti accese e con ciò che serve per usarle, nell'ordine scelto. */
-  active() {
-    return this.#config.sources.filter(({ enabled }) => enabled).map(({ id }) => this.#sources.get(id))
-      .filter(({ id, needsCookie, needsEasyProxy }) => (!needsCookie || this.#config.cookies[id]) && (!needsEasyProxy || this.#easyproxy));
+  active() { return this.sources().filter(({ enabled, missing }) => enabled && !missing).map(({ source }) => source); }
+
+  /**
+   * Tutte le fonti nell'ordine scelto, con ciò che manca per usarle.
+   * `direct` è la scelta di non passare da EasyProxy, `canRelay` dice se oggi si può fare.
+   */
+  sources() {
+    return this.#config.sources.map(({ id, enabled, site, direct = false }) => {
+      const source = this.#sources.get(id);
+      const missing = source.needsCookie && !this.#config.cookies[id] ? 'cookie' : source.needsEasyProxy && !this.#easyproxy ? 'easyproxy' : undefined;
+      const canRelay = Boolean(this.#easyproxy && source.ipBound && !source.needsEasyProxy);
+      return { source, enabled, missing, site: site || source.site, direct, canRelay };
+    });
   }
+
+  /** Dopo un cambio di impostazioni i risultati di prima non valgono più. */
+  forget() { this.#recent.clear(); }
 
   /** @returns {Promise<object[]>} i video della fonte; un elenco vuoto anche se la ricerca non riesce */
   async one(id, query) {
@@ -50,7 +63,10 @@ export class Search {
   /** I link legati all'IP di questo server passano da EasyProxy, se è configurato. */
   #reachable(id, video) { return this.#relayed(id) && !video.pair ? this.#easyproxy.relay(video) : video; }
 
-  #relayed(id) { return Boolean(this.#easyproxy && this.#sources.get(id).ipBound); }
+  #relayed(id) {
+    const { ipBound, needsEasyProxy } = this.#sources.get(id);
+    return Boolean(this.#easyproxy && ipBound && (needsEasyProxy || !this.#config.sources.find((entry) => entry.id === id).direct));
+  }
 
   /**
    * Misura in anticipo la sincronia di ogni qualità, così il primo avvio è rapido. Il lavoro prosegue da solo.

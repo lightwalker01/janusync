@@ -1,10 +1,12 @@
 import { deviceTest } from './device.js';
 import { element, status } from './dom.js';
+import { copyButton, keyCard } from './links.js';
 import { prepareTitle } from './prepare.js';
+import { sourceList } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
 const seconds = (ms) => `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
-let sources = [];
+let current = { sources: [], keys: [] }; // ultimo stato ricevuto dal server
 let latest = 0; // le risposte di una prova superata si ignorano
 
 async function api(path, options) {
@@ -25,39 +27,56 @@ function show(inside) {
   $('home').hidden = $('logout').hidden = !inside;
 }
 
+const send = (path, method, body) => api(path, { method, ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) });
+
 async function start() {
-  const state = await api('state');
-  sources = state.sources;
-  $('links').replaceChildren(
-    linkCard('Addon', 'Stremio e Nuvio', state.links.addon),
-    linkCard('Plugin', 'Solo Nuvio completo: ogni fonte compare appena risponde', state.links.plugin),
-  );
+  draw(await api('state'));
   show(true);
 }
 
-function linkCard(name, used, link) {
-  // La chiave resta nascosta, così non finisce negli screenshot.
-  const code = element('code', { textContent: link.replace(/\/[0-9a-f]{40}\//, '/••••••/') });
-  return element('div', { className: 'card' },
-    element('div', {}, element('h3', { textContent: name }), element('small', { textContent: used })), code, copyButton('Copia link', link, code));
+/** Mostra fonti e link. `focus` è il comando appena usato: ridisegnando non si perde il punto. */
+function draw(state, focus) {
+  current = state;
+  $('sources').replaceChildren(...sourceList(state, (change, options) => save(() => send('settings', 'PUT', change(current)), options)));
+  $('links').replaceChildren(...state.keys.map((key) => keyCard(key, state.keys.length === 1, (id) => save(() => send(`keys/${id}`, 'DELETE')))));
+  const again = focus && $('sources').querySelector(`[data-key="${focus}"]`);
+  if (again) (again.disabled ? again.parentElement.querySelector(':enabled') : again)?.focus({ preventScroll: true });
 }
 
-function copyButton(label, text, code) {
-  const button = element('button', { className: 'button', type: 'button', textContent: label });
-  button.onclick = async () => {
+let saving = Promise.resolve();
+let hiding;
+/**
+ * Salva una modifica alla volta e mostra l'esito. Se non riesce la pagina torna allo stato vero,
+ * tranne con `keep`: chi ha scritto un indirizzo sbagliato deve poterlo correggere.
+ */
+function save(work, { focus, keep } = {}) {
+  saving = saving.then(async () => {
     try {
-      await navigator.clipboard.writeText(text);
-      button.textContent = 'Copiato';
-      setTimeout(() => { button.textContent = label; }, 2000);
-    } catch {
-      // Senza HTTPS il browser vieta la copia: si mostra il link intero, già selezionato.
-      code.textContent = text;
-      getSelection().selectAllChildren(code);
-      button.textContent = 'Copia il testo selezionato';
+      draw(await work(), focus);
+      report('ok', 'Salvato');
+      return true;
+    } catch (error) {
+      if (!keep) draw(current, focus);
+      report('error', error.message);
+      return false;
     }
-  };
-  return button;
+  });
+  return saving;
 }
+
+/** Messaggio in fondo allo schermo: si vede da qualunque punto della pagina. */
+function report(state, text) {
+  clearTimeout(hiding);
+  $('report').replaceChildren(status(state, text));
+  $('report').hidden = false;
+  hiding = setTimeout(() => { $('report').hidden = true; }, state === 'ok' ? 2000 : 8000);
+}
+
+$('key-form').onsubmit = async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  if (await save(() => send('keys', 'POST', { name: form.elements.name.value }))) form.reset();
+};
 
 function choose(title, button) {
   for (const other of $('titles').querySelectorAll('button')) other.setAttribute('aria-pressed', other === button);
@@ -74,6 +93,8 @@ function choose(title, button) {
 
 function test(path) {
   const run = ++latest;
+  const sources = current.sources.filter(({ active }) => active);
+  if (!sources.length) return $('results').replaceChildren(status('warning', 'Nessuna fonte attiva: accendine una qui sotto.'));
   $('results').replaceChildren(...sources.map((source) => {
     const card = element('article', { className: 'card' });
     const draw = (outcome, ...rows) => run === latest && card.replaceChildren(
@@ -112,7 +133,7 @@ $('login-form').onsubmit = async (event) => {
   const { password } = event.target.elements;
   $('login-error').hidden = true;
   try {
-    await api('login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: password.value.trim() }) });
+    await send('login', 'POST', { password: password.value.trim() });
     event.target.reset();
     await start();
   } catch (error) {

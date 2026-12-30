@@ -48,11 +48,24 @@
   </section>
 
   <section>
-    <h2>Installazione</h2>
-    <p class="muted">In Nuvio installane uno solo, altrimenti i risultati si ripetono. I link contengono una chiave personale: non condividerli.</p>
+    <h2>Fonti</h2>
+    <p class="muted">Compaiono nelle app in quest'ordine. Le modifiche valgono da subito nell'addon; nel plugin, quando Nuvio rilegge l'elenco.</p>
+    <div id="sources"></div>
+  </section>
+
+  <section>
+    <h2>Link di installazione</h2>
+    <p class="muted">In Nuvio installa l'addon o il plugin, non entrambi: i risultati si ripeterebbero. Ogni link contiene una chiave personale: non condividerlo.</p>
     <div id="links"></div>
+    <form id="key-form" class="row">
+      <label class="field grow">Nuovo link per
+        <input name="name" maxlength="40" autocomplete="off" placeholder="TV del salotto" required>
+      </label>
+      <button class="button">Crea</button>
+    </form>
   </section>
 </main>
+<div id="report" class="report" role="status" hidden></div>
 <noscript>Questa pagina richiede JavaScript.</noscript>
 </body>
 </html>

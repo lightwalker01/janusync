@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 : "${CODESPACE_NAME:?questo script serve solo dentro Codespaces}"
 address() { echo "https://${CODESPACE_NAME}-$1.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN:-app.github.dev}"; }
 
-EASYPROXY=e1f98258e6e138c2213b742d7d717193779dafe2 # ramo fix/movy-server, sopra chore/build-stabile
+EASYPROXY=4a39823f042f827e7e231b5899d6f69952f902d8 # ramo chore/build-stabile, prossima v2.18.4-h1
 folder="$HOME/.easyproxy/$EASYPROXY"
 log="$HOME/.easyproxy/registro.txt"
 

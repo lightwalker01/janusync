@@ -22,6 +22,7 @@ export class GanDual {
   name = 'GanDual Movy';
   description = 'Film e serie fino al 4K, audio italiano';
   site = 'https://www.movy.sx';
+  siteFixed = true; // lo conosce l'estrattore di EasyProxy
   needsEasyProxy = true;
   ipBound = true;
 
