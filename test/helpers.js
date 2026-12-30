@@ -13,9 +13,9 @@ export const film = (id = '27205') => Query.create('movie', id);
 export const episode = (id, season, number) => Query.create('tv', id, String(season), String(number));
 
 /** JanuSync completo tranne il server, collegato ai siti simulati. */
-export function setup({ sites, env = ENV, saved = {}, sources = SOURCES, extractor = easyProxy(), ...options } = {}) {
+export function setup({ sites, env = ENV, file = '/non/usato', saved = {}, sources = SOURCES, extractor = easyProxy(), ...options } = {}) {
   const net = fakeInternet(sites);
-  const config = new Config('/non/usato', { keys: [{ name: 'Prova', value: KEY }], ...saved }, sources, env);
+  const config = new Config(file, { keys: [{ id: 'prova', name: 'Prova', value: KEY }], ...saved }, sources, env);
   const tmdb = new Tmdb({ key: config.tmdbKey, transport: net });
   const log = [];
   const easyproxy = config.easyproxy && new EasyProxy({ ...config.easyproxy, fetch: extractor });

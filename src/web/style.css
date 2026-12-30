@@ -43,16 +43,36 @@ main { gap: 40px; padding-bottom: 48px; }
 .titles button:hover, .titles [aria-pressed=true] { background: var(--raised); }
 .titles span { flex: none; color: var(--muted); }
 
-#results, #links { display: grid; gap: 12px; }
+#results, #links, #sources, .sources { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
-.video { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
-.video b { font-weight: 500; }
+.video, .part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+b { font-weight: 500; }
 .details { white-space: pre-line; }
 .device { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .device:empty { display: none; }
 .device video { width: 100%; max-width: 480px; aspect-ratio: 16 / 9; border-radius: 8px; background: #000; }
 .checks { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+
+/* Fonti */
+.sources { margin: 0; padding: 0; list-style: none; }
+.source { display: flex; align-items: center; gap: 12px; }
+.moves { display: flex; flex: none; gap: 8px; margin-left: auto; }
+.switch-row { display: flex; align-items: center; gap: 14px; min-height: 44px; cursor: pointer; }
+.switch { appearance: none; flex: none; position: relative; width: 46px; height: 28px; margin: 0; border: 1px solid var(--control); border-radius: 14px; background: var(--bg); cursor: pointer; }
+.switch::before { content: ""; position: absolute; top: 5px; left: 5px; width: 16px; height: 16px; border-radius: 50%; background: var(--control); transition: transform .15s; }
+.switch:checked { border-color: var(--accent); background: var(--accent); }
+.switch:checked::before { background: var(--bg); transform: translateX(18px); }
+.icon { width: 44px; min-height: 44px; padding: 0; font-size: 18px; }
+.small { min-height: 44px; padding: 0 14px; font-size: 14px; }
+.danger { border-color: var(--danger); color: var(--danger); }
+.button:disabled { opacity: .4; cursor: default; }
+summary { display: flex; align-items: center; min-height: 44px; font-size: 13px; color: var(--muted); cursor: pointer; }
+summary::before { content: ""; flex: none; width: 7px; height: 7px; margin-right: 10px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+[open] > summary::before { transform: rotate(45deg); }
+summary::-webkit-details-marker { display: none; }
+.report { position: fixed; inset: auto 16px calc(16px + env(safe-area-inset-bottom)); width: fit-content; max-width: calc(100% - 32px); margin: 0 auto; padding: 12px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); box-shadow: 0 8px 24px #0008; }
+@media (prefers-reduced-motion: reduce) { .switch::before { transition: none; } }
 
 /* Esito: forma, parola e colore, mai solo il colore. */
 .status { display: flex; align-items: center; gap: 8px; color: var(--muted); }
@@ -60,5 +80,7 @@ main { gap: 40px; padding-bottom: 48px; }
 .status::before { content: ""; flex: none; width: 11px; height: 11px; border: 2px solid currentColor; border-radius: 50%; }
 .status.ok { color: var(--success); }
 .status.ok::before { background: currentColor; }
+.status.warning { color: var(--warning); }
+.status.warning::before { border-radius: 0; transform: rotate(45deg); }
 .status.error { color: var(--danger); }
 .status.error::before { border: 0; border-radius: 0; background: linear-gradient(45deg, #0000 42%, currentColor 42% 58%, #0000 58%), linear-gradient(-45deg, #0000 42%, currentColor 42% 58%, #0000 58%); }

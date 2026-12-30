@@ -1,7 +1,10 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { json } from './fixtures/sites.js';
-import { KEY, open } from './helpers.js';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { easyProxy, json, limitedVixsrc } from './fixtures/sites.js';
+import { ENV, KEY, film, open } from './helpers.js';
 
 const PASSWORD = 'prova-password';
 let app;
@@ -20,7 +23,7 @@ before(async () => {
 after(() => app.close());
 
 test('la pagina e i suoi file si aprono senza permessi per gli altri siti', async () => {
-  for (const [path, type] of [['', 'text/html'], ['web/page.js', 'text/javascript'], ['web/dom.js', 'text/javascript'], ['web/device.js', 'text/javascript'], ['web/hls.js', 'text/javascript'], ['web/style.css', 'text/css'], ['web/logo.svg', 'image/svg'], ['web/fonts/text.woff2', 'font/woff2']]) {
+  for (const [path, type] of [['', 'text/html'], ['web/page.js', 'text/javascript'], ['web/dom.js', 'text/javascript'], ['web/device.js', 'text/javascript'], ['web/prepare.js', 'text/javascript'], ['web/settings.js', 'text/javascript'], ['web/links.js', 'text/javascript'], ['web/hls.js', 'text/javascript'], ['web/style.css', 'text/css'], ['web/logo.svg', 'image/svg'], ['web/fonts/text.woff2', 'font/woff2']]) {
     const response = await fetch(`${app.root}/${path}`);
     assert.ok(response.ok && response.headers.get('content-type').startsWith(type), path);
     assert.equal(response.headers.get('access-control-allow-origin'), null);
@@ -60,8 +63,10 @@ test('accesso: dopo dieci errori si ferma', async () => {
 
 test('fonti attive e link di installazione', async () => {
   const { data } = await api('state');
-  assert.equal(data.sources.length, 4);
-  assert.deepEqual(data.links, { addon: `${app.root}/${KEY}/manifest.json`, plugin: `${app.root}/${KEY}/nuvio/manifest.json` });
+  assert.deepEqual(data.sources.map(({ id, active, missing }) => [id, active, missing]), [
+    ['gandual', false, 'Serve EasyProxy'], ['vixsrc', true, undefined], ['altadefinizione', true, undefined], ['guardoserie', true, undefined], ['raiplay', true, undefined]]);
+  assert.equal(data.keys.length, 1);
+  assert.deepEqual(data.keys[0].links, { addon: `${app.root}/${KEY}/manifest.json`, plugin: `${app.root}/${KEY}/nuvio/manifest.json` });
 });
 
 test('ricerca di un titolo per nome', async () => {
@@ -98,4 +103,97 @@ test('prova: titolo assente, fonte in errore, richiesta non valida', async () =>
   assert.equal(data.error, 'RaiPlay: video non disponibile da questo paese');
   other.close();
   for (const path of ['test/altro/movie/1', 'test/vixsrc/movie/x', 'test/vixsrc/tv/1']) assert.equal((await api(path)).status, 400, path);
+});
+
+/** JanuSync con una cartella vera e una sessione aperta. */
+async function editable(options) {
+  const folder = await mkdtemp(path.join(os.tmpdir(), 'janusync-'));
+  const file = path.join(folder, 'config.json');
+  const context = await open({ saved: { password: PASSWORD }, file, ...options });
+  const session = sessionOf(await login(PASSWORD, context));
+  const send = async (method, address, body, headers = { 'content-type': 'application/json' }) => {
+    const response = await fetch(`${context.root}/api/${address}`, { method, headers: { cookie: session, ...headers }, ...(body && { body: JSON.stringify(body) }) });
+    return { status: response.status, data: await response.json() };
+  };
+  const { data } = await send('GET', 'state');
+  const wanted = data.sources.map(({ id, enabled }) => ({ id, enabled }));
+  return { ...context, folder, send, wanted, saved: async () => JSON.parse(await readFile(file, 'utf8')), end: async () => { context.close(); await rm(folder, { recursive: true, force: true }); } };
+}
+
+test('impostazioni: ordine, fonti spente e siti valgono subito e restano nel file', async () => {
+  const other = await editable({ sites: { 'vix.example': () => ({ status: 404, headers: {}, text: '' }) } });
+  await other.search.one('vixsrc', film());
+  const wanted = other.wanted.toReversed().map((source) => ({ ...source, enabled: source.id !== 'guardoserie', ...(source.id === 'vixsrc' && { site: ' vix.example/pagina ' }) }));
+  const { status, data } = await other.send('PUT', 'settings', { sources: wanted, showOriginal: false });
+  assert.equal(status, 200);
+  assert.deepEqual(data.sources.filter(({ active }) => active).map(({ id }) => id), ['raiplay', 'altadefinizione', 'vixsrc']);
+  assert.deepEqual([data.sources[3].site, data.sources[3].usual, data.showOriginal], ['https://vix.example', 'https://vixsrc.to', false]);
+  await other.search.one('vixsrc', film());
+  assert.ok(other.net.calls.some(({ host }) => host === 'vix.example'), 'i risultati di prima non valgono più');
+  const { sources, showOriginal, version, password } = await other.saved();
+  assert.deepEqual([sources[3], showOriginal, version, password], [{ id: 'vixsrc', enabled: true, site: 'https://vix.example' }, false, 2, PASSWORD]);
+  assert.deepEqual(await readdir(other.folder), ['config.json'], 'nessun file temporaneo');
+  await other.end();
+});
+
+test('impostazioni: valori sbagliati rifiutati senza cambiare nulla', async () => {
+  const other = await editable();
+  const site = (value) => ({ sources: other.wanted.map((source) => (source.id === 'vixsrc' ? { ...source, site: value } : source)) });
+  for (const value of ['http://vix.example', 'https://10.0.0.1', '[::1]', 'https://vix.example:8443', 'https://a:b@vix.example', 'localhost', 'due parole', 'javascript:alert(1)']) {
+    const { status, data } = await other.send('PUT', 'settings', site(value));
+    assert.deepEqual([status, data.error], [400, 'VixSrc: serve un indirizzo come vixsrc.to'], value);
+  }
+  for (const sources of [undefined, 'x', other.wanted.slice(1), [...other.wanted.slice(1), other.wanted[1]], [...other.wanted, { id: 'altro' }]]) {
+    assert.equal((await other.send('PUT', 'settings', { sources })).status, 400);
+  }
+  const fixed = other.wanted.map((source) => ({ ...source, ...(source.id === 'gandual' && { site: 'https://altro.example' }) }));
+  assert.equal((await other.send('PUT', 'settings', { sources: fixed })).data.sources[0].site, 'https://www.movy.sx', 'quello di GanDual non si cambia');
+  await other.end();
+});
+
+test('impostazioni: una fonte legata all\'IP può non passare da EasyProxy', async () => {
+  const env = { ...ENV, JANUSYNC_EASYPROXY_URL: 'https://casa.example', JANUSYNC_EASYPROXY_PASSWORD: 'segreta-e-lunga' };
+  const other = await editable({ env, sites: { 'vixsrc.to': limitedVixsrc }, extractor: easyProxy() });
+  const relays = ({ sources }) => sources.map(({ relay }) => relay);
+  assert.deepEqual(relays((await other.send('GET', 'state')).data), [null, true, null, null, null], 'solo VixSrc può scegliere');
+  assert.equal((await other.search.one('vixsrc', film()))[0].note, 'Tramite EasyProxy');
+  const { data } = await other.send('PUT', 'settings', { sources: other.wanted.map((source) => ({ ...source, direct: true })) });
+  assert.deepEqual(relays(data), [null, false, null, null, null]);
+  assert.equal((await other.search.one('vixsrc', film()))[0].note, undefined);
+  assert.equal((await other.search.one('gandual', film())).length, 2, 'GanDual funziona solo con EasyProxy');
+  await other.end();
+});
+
+test('link: se ne creano altri, e uno revocato smette subito di funzionare', async () => {
+  const other = await editable();
+  const [{ id: first }] = (await other.send('GET', 'state')).data.keys;
+  assert.equal((await other.send('DELETE', `keys/${first}`)).status, 400, 'l\'ultimo resta');
+  const { data } = await other.send('POST', 'keys', { name: '  TV del\u0000 salotto  ' });
+  assert.deepEqual(data.keys.map(({ name }) => name), ['Prova', 'TV del salotto']);
+  assert.equal((await fetch(data.keys[1].links.addon)).status, 200);
+  for (const [name, reason] of [['', /scrivi un nome/], ['tv DEL salotto', /esiste già/]]) {
+    const refused = await other.send('POST', 'keys', { name });
+    assert.equal(refused.status, 400);
+    assert.match(refused.data.error, reason);
+  }
+  const left = await other.send('DELETE', `keys/${first}`);
+  assert.deepEqual(left.data.keys.map(({ name }) => name), ['TV del salotto']);
+  assert.equal((await fetch(`${other.base}/manifest.json`)).status, 404);
+  assert.equal((await fetch(data.keys[1].links.addon)).status, 200);
+  assert.deepEqual((await other.saved()).keys.map(({ name }) => name), ['TV del salotto']);
+  await other.end();
+});
+
+test('impostazioni: modifiche insieme, altre pagine e cartella non scrivibile', async () => {
+  const other = await editable();
+  const results = await Promise.all(Array.from({ length: 8 }, (_, index) => other.send('POST', 'keys', { name: `App ${index}` })));
+  assert.ok(results.every(({ status }) => status === 200));
+  assert.equal((await other.saved()).keys.length, 9, 'nessuna modifica si perde');
+  assert.equal((await other.send('POST', 'keys', { name: 'altra pagina' }, { 'content-type': 'text/plain' })).status, 400);
+  assert.equal((await fetch(`${other.root}/api/keys`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"name":"x"}' })).status, 401);
+  await rm(other.folder, { recursive: true });
+  const { status, data } = await other.send('POST', 'keys', { name: 'TV' });
+  assert.deepEqual([status, data.error], [500, 'Impostazioni non salvate: la cartella dei dati non è scrivibile.']);
+  assert.equal((await other.send('GET', 'state')).data.keys.length, 9, 'in memoria resta ciò che è salvato');
+  await other.end();
 });

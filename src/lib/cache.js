@@ -29,6 +29,8 @@ export class TtlCache {
 
   delete(key) { this.#entries.delete(key); }
 
+  clear() { this.#entries.clear(); }
+
   /** Un solo lavoro per chiave, anche con richieste contemporanee. Gli errori non restano in memoria. */
   share(key, work) {
     const known = this.get(key);

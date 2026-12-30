@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { SettingsError } from './config.js';
 import { details, heading } from './formats/label.js';
 import { installLinks, videoLink } from './formats/links.js';
 import { TtlCache } from './lib/cache.js';
@@ -7,10 +8,11 @@ import { SourceError } from './net/client.js';
 import { Query } from './query.js';
 
 const HOUR = 3_600_000;
-const MAX_BODY = 1024;
+const MAX_BODY = 8192;
 const MAX_FAILURES = 10;
 const FAILURES_WINDOW = 10 * 60_000;
 const COOKIE = 'janusync';
+const MISSING = { cookie: 'Manca il cookie del tuo accesso', easyproxy: 'Serve EasyProxy' };
 // Video e dati anche da altri siti: servono alla prova sul dispositivo. Il codice solo da qui.
 const PAGE_HEADERS = {
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' https:; media-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -22,7 +24,7 @@ const file = (name, type) => ({ status: 200, type, body: readFileSync(new URL(`w
 const font = (name) => ({ ...file(`fonts/${name}.woff2`, 'font/woff2'), headers: { 'Cache-Control': 'max-age=604800' } });
 const FILES = new Map([
   ['/', file('index.html', 'text/html; charset=utf-8')],
-  ...['page', 'dom', 'device', 'prepare'].map((name) => [`/web/${name}.js`, file(`${name}.js`, 'text/javascript; charset=utf-8')]),
+  ...['page', 'dom', 'device', 'prepare', 'settings', 'links'].map((name) => [`/web/${name}.js`, file(`${name}.js`, 'text/javascript; charset=utf-8')]),
   ['/web/hls.js', file('../lib/hls.js', 'text/javascript; charset=utf-8')], // lo stesso codice del server
   ['/web/style.css', file('style.css', 'text/css; charset=utf-8')],
   ['/web/logo.svg', file('logo.svg', 'image/svg+xml')],
@@ -55,14 +57,20 @@ export class Admin {
     if (!this.#sessions.get(Admin.#token(headers))) return json({ error: 'accesso richiesto' }, 401);
     if (path === '/api/logout' && method === 'POST') return this.#logout(headers);
     if (path.startsWith('/api/prepare/') && (method === 'GET' || method === 'POST')) return this.#prepare(path.split('/').slice(3), method === 'POST');
+    if (method === 'PUT' && path === '/api/settings') return this.#change(request, origin, (body) => this.#config.update(body));
+    if (method === 'POST' && path === '/api/keys') return this.#change(request, origin, ({ name }) => this.#config.addKey(name));
+    if (method === 'DELETE' && path.startsWith('/api/keys/')) return this.#change(request, origin, () => this.#config.removeKey(path.slice('/api/keys/'.length)));
     if (method !== 'GET') return json({ error: 'metodo non ammesso' }, 405);
 
     const base = `${origin}/${this.#config.keys[0].value}`;
-    if (path === '/api/state') return json({ sources: this.#search.active().map(({ id, name }) => ({ id, name })), links: installLinks(base) });
+    if (path === '/api/state') return json(this.#state(origin));
     if (path === '/api/titles') return this.#titles(new URL(url, 'http://x').searchParams.get('q')?.trim());
     if (path.startsWith('/api/test/')) return this.#test(path.split('/').slice(3), base);
     return json({ error: 'non trovato' }, 404);
   }
+
+  /** Un'altra pagina, anche della stessa rete, non può inviare JSON senza permesso. */
+  static #isJson({ headers }) { return Boolean(headers['content-type']?.startsWith('application/json')); }
 
   static #token({ cookie = '' }) { return new RegExp(`(?:^|; )${COOKIE}=([0-9a-f]{64})(?:;|$)`).exec(cookie)?.[1]; }
 
@@ -70,9 +78,8 @@ export class Admin {
     const now = Date.now();
     if (this.#failures.until < now) this.#failures = { count: 0, until: now + FAILURES_WINDOW };
     if (this.#failures.count >= MAX_FAILURES) return json({ error: 'Troppi tentativi. Riprova fra 10 minuti.' }, 429);
-    // Un modulo di un altro sito non può inviare JSON.
-    if (!request.headers['content-type']?.startsWith('application/json')) return json({ error: 'richiesta non valida' }, 400);
-    const password = await Admin.#password(request);
+    if (!Admin.#isJson(request)) return json({ error: 'richiesta non valida' }, 400);
+    const { password } = await Admin.#body(request);
     if (!this.#config.hasPassword(password)) {
       this.#failures.count++;
       return json({ error: 'Password sbagliata.' }, 401);
@@ -84,17 +91,42 @@ export class Admin {
     return json({ ok: true }, 200, { 'Set-Cookie': `${COOKIE}=${token}; Path=/; Max-Age=${(12 * HOUR) / 1000}; HttpOnly; SameSite=Strict${secure}` });
   }
 
-  static async #password(request) {
+  /** Dati JSON della richiesta, o un oggetto vuoto se mancano o non sono validi. */
+  static async #body(request) {
     let body = '';
     for await (const chunk of request) {
       body += chunk;
-      if (body.length > MAX_BODY) return undefined;
+      if (body.length > MAX_BODY) return {};
     }
     try {
-      return JSON.parse(body).password;
+      return Object(JSON.parse(body));
     } catch {
-      return undefined;
+      return {};
     }
+  }
+
+  /** Tutto ciò che la pagina mostra all'avvio e dopo ogni modifica. */
+  #state(origin) {
+    return {
+      sources: this.#search.sources().map(({ source: { id, name, description, site: usual, siteFixed = false }, enabled, missing, site, relay }) => ({
+        id, name, description, enabled, active: enabled && !missing, missing: missing && MISSING[missing], site, usual, siteFixed, relay,
+      })),
+      showOriginal: this.#config.showOriginal,
+      keys: this.#config.keys.map(({ id, name, value }) => ({ id, name, links: installLinks(`${origin}/${value}`) })),
+    };
+  }
+
+  async #change(request, origin, change) {
+    if (request.method !== 'DELETE' && !Admin.#isJson(request)) return json({ error: 'richiesta non valida' }, 400);
+    try {
+      await change(await Admin.#body(request));
+    } catch (error) {
+      if (error instanceof SettingsError) return json({ error: error.message }, 400);
+      console.error('Impostazioni non salvate:', error.message);
+      return json({ error: 'Impostazioni non salvate: la cartella dei dati non è scrivibile.' }, 500);
+    }
+    this.#search.forget();
+    return json(this.#state(origin));
   }
 
   #logout(headers) {

@@ -21,7 +21,7 @@ JanuSync è un server personale che cerca film e serie TV su più fonti e restit
 
 In Nuvio installane **una sola**, altrimenti i risultati si duplicano.
 
-> **Stato: fase 1, in sviluppo.** Mancano ancora le impostazioni nella pagina di amministrazione. GanDual unisce video e audio di fonti diverse tramite EasyProxy; in Safari il video unito non si vede ancora.
+> **Stato: in sviluppo.** Dalla pagina di amministrazione si scelgono fonti e link; le credenziali si passano ancora come variabili. GanDual unisce video e audio di fonti diverse tramite EasyProxy; in Safari il video unito non si vede ancora.
 
 ## Avvio
 
