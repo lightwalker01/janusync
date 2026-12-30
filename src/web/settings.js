@@ -1,7 +1,7 @@
 import { element, status } from './dom.js';
 
 /** Solo ciò che si può cambiare: il resto lo decide il server. */
-const chosen = ({ id, enabled, site, usual, relay }) => ({ id, enabled, ...(site !== usual && { site }), ...(relay === false && { direct: true }) });
+const chosen = ({ id, enabled, site, usual, direct }) => ({ id, enabled, direct, ...(site !== usual && { site }) });
 
 /**
  * Elenco delle fonti. Ogni modifica si salva da sola.
@@ -29,13 +29,13 @@ export function sourceList({ sources, showOriginal }, save) {
 }
 
 function sourceRow(source, { edit, up, down }) {
-  const { id, name, description, enabled, missing, site, usual, siteFixed, relay } = source;
+  const { id, name, description, enabled, missing, site, usual, siteFixed, direct, canRelay } = source;
   return element('li', { className: 'card' },
     element('div', { className: 'source' },
       switchRow(`${id}-enabled`, name, description, enabled, (value, focus) => edit({ enabled: value }, { focus })),
       element('div', { className: 'moves' }, moveButton(`${id}-up`, `Sposta ${name} più in alto`, '↑', up), moveButton(`${id}-down`, `Sposta ${name} più in basso`, '↓', down))),
     enabled && missing && status('warning', `Non attiva. ${missing}`),
-    relay !== null && switchRow(`${id}-relay`, 'Passa da EasyProxy', 'Serve fuori casa. Se è spento, il video si apre solo dai dispositivi con lo stesso IP pubblico del server.', relay, (value, focus) => edit({ relay: value }, { focus })),
+    canRelay && switchRow(`${id}-relay`, 'Passa da EasyProxy', 'Serve fuori casa. Se è spento, il video si apre solo dai dispositivi con lo stesso IP pubblico del server.', !direct, (value, focus) => edit({ direct: !value }, { focus })),
     !siteFixed && siteForm(id, site, usual, (value) => edit({ site: value }, { focus: `${id}-site`, keep: true })));
 }
 

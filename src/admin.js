@@ -108,8 +108,8 @@ export class Admin {
   /** Tutto ciò che la pagina mostra all'avvio e dopo ogni modifica. */
   #state(origin) {
     return {
-      sources: this.#search.sources().map(({ source: { id, name, description, site: usual, siteFixed = false }, enabled, missing, site, relay }) => ({
-        id, name, description, enabled, active: enabled && !missing, missing: missing && MISSING[missing], site, usual, siteFixed, relay,
+      sources: this.#search.sources().map(({ source: { id, name, description, site: usual, siteFixed = false }, enabled, missing, site, direct, canRelay }) => ({
+        id, name, description, enabled, active: enabled && !missing, missing: missing && MISSING[missing], site, usual, siteFixed, direct, canRelay,
       })),
       showOriginal: this.#config.showOriginal,
       keys: this.#config.keys.map(({ id, name, value }) => ({ id, name, links: installLinks(`${origin}/${value}`) })),

@@ -36,14 +36,14 @@ export class Search {
 
   /**
    * Tutte le fonti nell'ordine scelto, con ciò che manca per usarle.
-   * `relay` dice se il video passa da EasyProxy, o null se non si può scegliere.
+   * `direct` è la scelta di non passare da EasyProxy, `canRelay` dice se oggi si può fare.
    */
   sources() {
-    return this.#config.sources.map(({ id, enabled, site, direct }) => {
+    return this.#config.sources.map(({ id, enabled, site, direct = false }) => {
       const source = this.#sources.get(id);
       const missing = source.needsCookie && !this.#config.cookies[id] ? 'cookie' : source.needsEasyProxy && !this.#easyproxy ? 'easyproxy' : undefined;
-      const choice = this.#easyproxy && source.ipBound && !source.needsEasyProxy;
-      return { source, enabled, missing, site: site || source.site, relay: choice ? !direct : null };
+      const canRelay = Boolean(this.#easyproxy && source.ipBound && !source.needsEasyProxy);
+      return { source, enabled, missing, site: site || source.site, direct, canRelay };
     });
   }
 

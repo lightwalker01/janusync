@@ -154,13 +154,21 @@ test('impostazioni: valori sbagliati rifiutati senza cambiare nulla', async () =
 test('impostazioni: una fonte legata all\'IP può non passare da EasyProxy', async () => {
   const env = { ...ENV, JANUSYNC_EASYPROXY_URL: 'https://casa.example', JANUSYNC_EASYPROXY_PASSWORD: 'segreta-e-lunga' };
   const other = await editable({ env, sites: { 'vixsrc.to': limitedVixsrc }, extractor: easyProxy() });
-  const relays = ({ sources }) => sources.map(({ relay }) => relay);
-  assert.deepEqual(relays((await other.send('GET', 'state')).data), [null, true, null, null, null], 'solo VixSrc può scegliere');
+  const { data: { sources } } = await other.send('GET', 'state');
+  assert.deepEqual(sources.map(({ canRelay }) => canRelay), [false, true, false, false, false], 'solo VixSrc può scegliere');
   assert.equal((await other.search.one('vixsrc', film()))[0].note, 'Tramite EasyProxy');
   const { data } = await other.send('PUT', 'settings', { sources: other.wanted.map((source) => ({ ...source, direct: true })) });
-  assert.deepEqual(relays(data), [null, false, null, null, null]);
+  assert.equal(data.sources[1].direct, true);
   assert.equal((await other.search.one('vixsrc', film()))[0].note, undefined);
   assert.equal((await other.search.one('gandual', film())).length, 2, 'GanDual funziona solo con EasyProxy');
+  await other.end();
+});
+
+test('impostazioni: la scelta del link diretto resta visibile anche senza EasyProxy', async () => {
+  const other = await editable({ saved: { password: PASSWORD, version: 2, sources: [{ id: 'vixsrc', enabled: true, direct: true }] } });
+  const { data: { sources } } = await other.send('GET', 'state');
+  const { direct, canRelay } = sources.find(({ id }) => id === 'vixsrc');
+  assert.deepEqual([direct, canRelay], [true, false], 'la pagina la rimanda indietro a ogni modifica: nasconderla la cancellerebbe');
   await other.end();
 });
 
