@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MasterPlaylist } from '../src/lib/hls.js';
-import { parsePlayers, score } from '../src/sources/guardoserie.js';
-import { pickEpisode, seasonSets, yearsOf } from '../src/sources/raiplay.js';
+import { linkByPosition, parsePlayers, score } from '../src/sources/guardoserie.js';
+import { pickEpisode, seasonSets, subtitleFiles, yearsOf } from '../src/sources/raiplay.js';
 import { signedPlaylist, vixEpisode } from '../src/sources/vixsrc.js';
-import { json, missing } from './fixtures/sites.js';
+import { json, limitedVixsrc, missing } from './fixtures/sites.js';
 import { episode, film, setup } from './helpers.js';
 
 const find = async (id, query, options) => {
@@ -31,6 +31,14 @@ test('VixSrc: se un identificativo non basta prova l\'altro', async () => {
 
 test('VixSrc: senza chiave TMDB risponde comunque', async () => {
   assert.equal((await find('vixsrc', film(), { env: {} })).videos.length, 2);
+});
+
+test('VixSrc: se nega il 1080p restano le altre qualità, e la prova lo spiega', async () => {
+  const { videos, search } = await find('vixsrc', film(), { sites: { 'vixsrc.to': limitedVixsrc } });
+  assert.deepEqual(videos.map((v) => v.quality), ['720p', '480p']);
+  assert.deepEqual((await search.test('vixsrc', film())).notes, [
+    'Il player dichiara: canPlayFHD = false', 'Qualità senza h=1: 1280x720, 854x480', 'Qualità con h=1: vixsrc.to: HTTP 403',
+  ]);
 });
 
 test('VixSrc: indirizzo firmato e player cambiato', () => {
@@ -66,11 +74,28 @@ test('Guardoserie: episodio con audio italiano prima dei sottotitoli', async () 
 
 test('Guardoserie: film da Loadm; video rimosso; titolo assente', async () => {
   assert.equal((await find('guardoserie', film())).videos[0].url, 'https://s9.loadm-cdn.example.net/film/master.m3u8');
-  for (const query of [episode('1396', 1, 2), film('603')]) {
+  for (const query of [episode('1396', 1, 2), film('637')]) {
     const { videos, log } = await find('guardoserie', query);
     assert.deepEqual(videos, []);
     assert.match(log[0], /non trovato/);
   }
+});
+
+test('Guardoserie: nella ricerca l\'apostrofo separa le parole', async () => {
+  assert.equal((await find('guardoserie', film('555'))).videos.length, 1);
+});
+
+test('Guardoserie: i suggerimenti come riserva, con l\'anno controllato sulla pagina', async () => {
+  const { videos, net } = await find('guardoserie', film('603'));
+  assert.equal(videos.length, 1);
+  assert.ok(net.calls.some(({ url }) => url.endsWith('/matrix-1973/')), 'il titolo uguale del 1973 è scartato');
+});
+
+test('Guardoserie: episodio per posizione solo se l\'indirizzo non ha i numeri', () => {
+  const list = (...links) => `<div class="les-content">${links.map((link) => `<a href="https://g.example/episodio/${link}/">x</a>`).join('')}</div>`;
+  const html = list('uno', 'due') + list('serie-stagione-2-episodio-3', 'finale');
+  const at = (season, number) => linkByPosition(html, season, number)?.split('/').at(-2);
+  assert.deepEqual([at(1, 2), at(2, 1), at(2, 2), at(1, 3), at(3, 1)], ['due', undefined, 'finale', undefined, undefined]);
 });
 
 test('Guardoserie: scelta della scheda', () => {
@@ -93,6 +118,12 @@ test('RaiPlay: film alla qualità più alta', async () => {
   const relinker = net.calls.find(({ host }) => host === 'mediapolis.rai.it');
   assert.match(relinker.url, /output=62/);
   assert.equal(relinker.headers['user-agent'], videos[0].headers['User-Agent']);
+});
+
+test('RaiPlay: sottotitoli ufficiali, solo dai siti Rai', async () => {
+  const [video] = (await find('raiplay', film())).videos;
+  assert.deepEqual([video.subtitles, video.subtitleFiles], [['ITA'], [{ language: 'ITA', url: 'https://www.raiplay.it/sottotitoli/film.srt' }]]);
+  assert.deepEqual(subtitleFiles(undefined, 'https://www.raiplay.it'), []);
 });
 
 test('RaiPlay: il blocco fuori dall\'Italia è riconosciuto', async () => {
@@ -126,7 +157,7 @@ test('nessuna fonte contatta server diversi dai propri', async () => {
     for (const query of [film(), film('999'), episode('1396', 1, 1), episode('4242', 2, 1)]) {
       const { net, log } = await find(id, query); // il sito simulato rifiuta gli host sconosciuti
       assert.doesNotMatch(log.join(), /inattesa|interno/);
-      assert.ok(net.calls.length <= 9, `${id} ${query.path}: ${net.calls.length} richieste`);
+      assert.ok(net.calls.length <= 10, `${id} ${query.path}: ${net.calls.length} richieste`);
     }
   }
 });

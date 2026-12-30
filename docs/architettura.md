@@ -83,7 +83,7 @@ export class Esempio {
 ```
 
 - `find` restituisce un elenco vuoto se il titolo non c'è. Se il sito rifiuta o cambia, lancia `SourceError`: nel registro i due casi restano distinti.
-- Campi di un video: `container`, `url` oppure `playlist` (testo), `quality`, `audio`; facoltativi `headers`, `subtitles`, `codecs`, `bitrate`, `size`, `player`, `note`.
+- Campi di un video: `container`, `url` oppure `playlist` (testo), `quality`, `audio`; facoltativi `headers`, `subtitles` (lingue), `subtitleFiles` (sottotitoli in file separati), `codecs`, `bitrate`, `size`, `player`, `note`.
 - Facoltativo: `original`, la playlist da cui è ricavata `playlist`, usata solo nelle prove. Il metodo `inspect(query, { http, title })` restituisce righe di testo da mostrare in "Prova titolo".
 - `ipBound = true` nella classe, se i link valgono solo per l'IP del server.
 - `audio` vuoto significa lingua sconosciuta; senza `ITA` il video è segnalato come originale.
@@ -132,7 +132,9 @@ Differenze volute:
 - Nessuna credenziale di terzi e nessun elenco di domini scaricato da altri.
 - VixSrc: 1080p riconosciuto anche nei film panoramici, qualità migliore per prima.
 - Altadefinizione: nessun risultato se TMDB non conosce il titolo.
-- Guardoserie: letti anche i link Uqload `embed-…`; tolta la vecchia decifratura di Loadm, resta il suo servizio pubblico.
+- VixSrc: chiedere il 1080p passando da StreamingCommunity, come fa EasyStreams, è stato provato il 30 dicembre 2026 da un server cloud: la strada si apre ma offre le stesse qualità, quindi non è stata tenuta (commit `d1f0bad`).
+- RaiPlay: sottotitoli ufficiali, idea ripresa da EasyStreams.
+- Guardoserie: suggerimenti del sito come ricerca di riserva ed episodio per posizione, come in EasyStreams e MammaMia; letti anche i link Uqload `embed-…`; tolta la vecchia decifratura di Loadm, resta il suo servizio pubblico.
 
 ## Regole
 

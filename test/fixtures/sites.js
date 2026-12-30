@@ -9,6 +9,7 @@ const movie = (id, imdb_id, title, original_title, release_date) => ({ id, imdb_
 const MOVIES = [
   movie(27205, 'tt1375666', 'Inception', 'Inception', '2010-07-15'),
   movie(603, 'tt0133093', 'Matrix', 'The Matrix', '1999-03-31'),
+  movie(555, 'tt0000555', "L'amica", "L'amica", '2005-01-01'),
   movie(637, 'tt0118799', 'La vita è bella', 'La vita è bella', '1997-12-20'),
 ];
 const show = (id, imdb_id, name, seasons) => ({ id, name, original_name: name, first_air_date: seasons[1].air_date, poster_path: `/poster${id}.jpg`, external_ids: { imdb_id }, seasons });
@@ -69,15 +70,29 @@ function vixsrc({ pathname, search, searchParams }, { headers }) {
   );
 }
 
+/** VixSrc che nega il 1080p, come ai server cloud. */
+export const limitedVixsrc = (url, request) => {
+  if (url.searchParams.get('h') === '1') return { status: 403, headers: {}, text: '' };
+  const answer = vixsrc(url, request);
+  return { ...answer, text: answer.text.replace('canPlayFHD = true', 'canPlayFHD = false') };
+};
+
 const card = (path, name, poster, year) => `<div data-movie-id="1" class="ml-item">
   <a href="https://guardoseries.autos/${path}/" data-url="" class="ml-mask jt" oldtitle="${name}" title=""><img data-original="https://image.tmdb.org/t/p/w185/${poster}.jpg" class="lazy" alt="${name}"/><span class="mli-info"><h2>${name}</h2></span></a>
   <div class="jt-info"><a href="https://guardoseries.autos/release-year/${year}/" rel="tag">${year}</a></div></div>`;
 
-function guardoserie({ pathname, searchParams }) {
+function guardoserie({ pathname, searchParams }, { body }) {
   const text = searchParams.get('s');
   if (text === 'breaking bad') return page(card('serie/breaking-bad-altro', 'Breaking Bad - Dietro le quinte', 'x1', 2013) + card('serie/breaking-bad-streaming', 'Breaking Bad', 'poster1396', 2008));
   if (text === 'inception') return page(card('inception-2', 'Inception &#8211; Origini', 'x2', 2022) + card('inception', 'Inception', 'poster27205', 2010));
+  if (text === 'l amica') return page(card('l-amica', 'L&#8217;amica', 'poster555', 2005));
   if (text) return page('<h1>Nessun risultato</h1>');
+  if (pathname === '/wp-admin/admin-ajax.php') {
+    if (new URLSearchParams(body).get('swpquery') !== 'matrix') return { status: 400, headers: {}, text: '0' };
+    return page('<a href="https://guardoseries.autos/matrix-1973/" class="ss-title">Matrix</a><a class="ss-title" href="https://guardoseries.autos/matrix/">Matrix</a>');
+  }
+  const detail = { '/matrix-1973/': 1973, '/matrix/': 1999 }[pathname];
+  if (detail) return page(`<meta property="og:title" content="Matrix - Guardaserie"/><a href="/release-year/${detail}/">${detail}</a><div id="player2"><iframe src="https://loadm.cam/#matrix"></iframe></div>`);
   if (pathname === '/episodio/breaking-bad-streaming-stagione-1-episodio-1/') {
     return page(`<div id="player2"><ul class="idTabs"><li><a href="#tab1">Italiano</a></li><li><a href="#tab2">SUB ITA</a></li></ul>
       <div id="tab1"><iframe data-src="https://uqload.vc/e/abc123" src="about:blank"></iframe></div>
@@ -85,7 +100,7 @@ function guardoserie({ pathname, searchParams }) {
   }
   if (pathname === '/serie/breaking-bad-streaming/') return page('<div id="seasons"><a href="https://guardoseries.autos/episodio/bb-stagione-1-episodio-2/">2</a></div>');
   if (pathname === '/episodio/bb-stagione-1-episodio-2/') return page('<div id="player2"><iframe src="https://uqload.vc/embed-tolto9.html"></iframe></div>');
-  if (pathname === '/inception/') return page('<div id="player2"><div id="tab1"><iframe src="https://loadm.cam/#film1"></iframe></div></div>');
+  if (pathname === '/inception/' || pathname === '/l-amica/') return page('<div id="player2"><div id="tab1"><iframe src="https://loadm.cam/#film1"></iframe></div></div>');
   return missing;
 }
 
@@ -99,7 +114,10 @@ function uqload(url, { body }) {
 const item = (path_id, name, more = {}) => ({ path_id, name, ...more });
 const RAI = {
   '/programmi/inception.json': { name: 'Inception', program_info: { typology: 'Film', year: '2010' }, first_item_path: '/video/film.json' },
-  '/video/film.json': { video: { content_url: 'https://mediapolis.rai.it/relinker/relinkerServlet.htm?cont=film' } },
+  '/video/film.json': { video: {
+    content_url: 'https://mediapolis.rai.it/relinker/relinkerServlet.htm?cont=film',
+    subtitlesArray: [{ language: 'it', url: '/sottotitoli/film.srt' }, { language: 'en', url: 'https://altrove.example/film.srt' }],
+  } },
   '/programmi/ilcommissario.json': {
     name: 'Il commissario', program_info: { typology: 'Fiction', year: '1999' },
     blocks: [

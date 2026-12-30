@@ -1,4 +1,5 @@
 import { details, heading } from './label.js';
+import { subtitleList } from './links.js';
 
 const AUTHOR = 'lightwalker01';
 
@@ -15,6 +16,7 @@ export const pluginManifest = ({ version, description }, sources) => ({
 export const pluginStream = (source, video, url) => ({
   name: heading(source, video), title: details(video), url, quality: video.quality || 'Auto', type: video.container === 'hls' ? 'hls' : 'url',
   ...(video.headers && { headers: video.headers }),
+  ...subtitleList(video),
 });
 
 /** File eseguito da Nuvio: chiede i risultati a JanuSync. Senza async/await, che i suoi motori non garantiscono. */
