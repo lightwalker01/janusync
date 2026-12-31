@@ -21,20 +21,22 @@ JanuSync è un server personale che cerca film e serie TV su più fonti e restit
 
 In Nuvio installane **una sola**, altrimenti i risultati si duplicano.
 
-> **Stato: in sviluppo.** Dalla pagina si scelgono lingua, fonti e link; le credenziali si passano ancora come variabili. GanDual unisce video e audio di fonti diverse tramite EasyProxy; in Safari il video unito non si vede ancora.
+> **Stato: in sviluppo.** Dalla pagina si gestiscono lingua, fonti, link e credenziali. GanDual unisce video e audio di fonti diverse tramite EasyProxy; in Safari il video unito non si vede ancora.
 
 ## Avvio
 
-Serve una chiave API gratuita di [TMDB](https://www.themoviedb.org/settings/api) (quella "v3", di 32 caratteri).
+Serve una chiave API gratuita di [TMDB](https://www.themoviedb.org/settings/api) (quella "v3", di 32 caratteri), da inserire poi nella pagina, in **Credentials**.
 
 ```bash
-TMDB_API_KEY=la-tua-chiave docker compose up -d --build
+docker compose up -d --build
 docker compose exec janusync node src/index.js links http://indirizzo-del-server:7979
 ```
 
 L'ultimo comando stampa indirizzo e password della pagina. All'apertura mostra a tutti solo lo stato del server; con la password, in **Administration**, si copiano i link per Nuvio e Stremio, si scelgono le fonti e si prova un titolo. La lingua iniziale è l'inglese: l'italiano si sceglie in fondo al menu e vale anche per i risultati nelle app. **I link contengono una chiave personale: non condividerli.** Stremio accetta solo indirizzi HTTPS, tranne `127.0.0.1`.
 
-Senza Docker basta Node 22 o successivo: `TMDB_API_KEY=... npm start`, poi `npm run links`.
+Senza Docker basta Node 22 o successivo: `npm start`, poi `npm run links`.
+
+Le variabili sono tutte facoltative. Chiave TMDB, cookie ed EasyProxy si possono inserire dalla pagina: restano in chiaro in `config.json`, nella cartella dei dati, che quindi non va condiviso. Una variabile vale sempre più di ciò che è salvato, e la pagina la mostra come impostata dall'esterno.
 
 | Variabile | Serve a |
 | --- | --- |
@@ -45,6 +47,16 @@ Senza Docker basta Node 22 o successivo: `TMDB_API_KEY=... npm start`, poi `npm 
 | `JANUSYNC_EASYPROXY_URL`, `JANUSYNC_EASYPROXY_PASSWORD` | Facoltativi: indirizzo di [EasyProxy](https://github.com/lightwalker01/EasyProxy) raggiungibile dai player, e la sua `API_PASSWORD`. Servono a GanDual e a guardare fuori casa i video di VixSrc, che valgono solo per l'IP del server |
 | `JANUSYNC_EASYPROXY_INTERNAL_URL` | Facoltativo: indirizzo di EasyProxy per le richieste di JanuSync, se diverso da quello dei player, per esempio `http://easyproxy:7860` |
 | `JANUSYNC_PORT`, `JANUSYNC_DATA` | Porta (7979) e cartella dei dati |
+
+### Cookie di Altadefinizione
+
+Facoltativo: senza, la fonte resta spenta. Serve un browser da computer, per esempio Chrome.
+
+1. Entra nel sito con il tuo accesso. L'indirizzo in uso è in **Sources → Altadefinizione**.
+2. Premi F12 e apri **Applicazione → Cookie** (in Firefox **Archiviazione**), poi copia il valore di `sid`.
+3. In **Credentials** scrivi `sid=` seguito dal valore, e salva.
+
+Il cookie vale come una password: non condividerlo. Se la prova di un titolo risponde `HTTP 401`, è sbagliato o scaduto.
 
 ## Prova in Codespaces
 

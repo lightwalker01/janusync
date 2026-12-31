@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { easyProxy, json, limitedVixsrc } from './fixtures/sites.js';
@@ -23,7 +23,7 @@ before(async () => {
 after(() => app.close());
 
 test('la pagina e i suoi file si aprono senza permessi per gli altri siti', async () => {
-  for (const [path, type] of [['', 'text/html'], ['web/page.js', 'text/javascript'], ['web/dom.js', 'text/javascript'], ['web/device.js', 'text/javascript'], ['web/prepare.js', 'text/javascript'], ['web/settings.js', 'text/javascript'], ['web/links.js', 'text/javascript'], ['web/api.js', 'text/javascript'], ['web/status.js', 'text/javascript'], ['web/title.js', 'text/javascript'], ['web/i18n.js', 'text/javascript'], ['web/it.js', 'text/javascript'], ['web/logo-large.svg', 'image/svg'], ['web/hls.js', 'text/javascript'], ['web/style.css', 'text/css'], ['web/logo.svg', 'image/svg'], ['web/fonts/text.woff2', 'font/woff2']]) {
+  for (const [path, type] of [['', 'text/html'], ['web/page.js', 'text/javascript'], ['web/dom.js', 'text/javascript'], ['web/device.js', 'text/javascript'], ['web/prepare.js', 'text/javascript'], ['web/settings.js', 'text/javascript'], ['web/links.js', 'text/javascript'], ['web/api.js', 'text/javascript'], ['web/status.js', 'text/javascript'], ['web/title.js', 'text/javascript'], ['web/credentials.js', 'text/javascript'], ['web/log.js', 'text/javascript'], ['web/searches.js', 'text/javascript'], ['web/copy.js', 'text/javascript'], ['web/i18n.js', 'text/javascript'], ['web/it.js', 'text/javascript'], ['web/logo-large.svg', 'image/svg'], ['web/hls.js', 'text/javascript'], ['web/style.css', 'text/css'], ['web/logo.svg', 'image/svg'], ['web/fonts/text.woff2', 'font/woff2']]) {
     const response = await fetch(`${app.root}/${path}`);
     assert.ok(response.ok && response.headers.get('content-type').startsWith(type), path);
     assert.equal(response.headers.get('access-control-allow-origin'), null);
@@ -72,7 +72,7 @@ test('lingua: inglese all\'inizio, poi quella scelta, ovunque e anche dopo un ri
 });
 
 test('senza accesso non si vede nulla, neanche con la chiave dei link', async () => {
-  for (const path of ['state', 'titles?q=a', 'test/vixsrc/movie/27205', 'altro']) {
+  for (const path of ['state', 'checks', 'searches', 'log', 'titles?q=a', 'test/vixsrc/movie/27205', 'altro']) {
     for (const session of ['', 'janusync=', `janusync=${'0'.repeat(64)}`, `janusync=${KEY}`]) {
       const { status, data } = await api(path, app, session);
       assert.deepEqual([status, data], [401, { error: 'accesso richiesto' }], path);
@@ -208,6 +208,128 @@ test('impostazioni: la scelta del link diretto resta visibile anche senza EasyPr
   const { data: { sources } } = await other.send('GET', 'state');
   const { direct, canRelay } = sources.find(({ id }) => id === 'vixsrc');
   assert.deepEqual([direct, canRelay], [true, false], 'la pagina la rimanda indietro a ogni modifica: nasconderla la cancellerebbe');
+  await other.end();
+});
+
+test('credenziali: si inseriscono, valgono subito, non si rileggono e si tolgono', async () => {
+  const seen = [];
+  const extractor = async (url, options) => { seen.push([new URL(url).host, options.headers['x-api-password']]); return easyProxy()(url, options); };
+  const other = await editable({ env: {}, extractor, sites: { 'vixsrc.to': limitedVixsrc } });
+  const credentials = async () => (await other.send('GET', 'state')).data.credentials;
+  assert.deepEqual(await credentials(), [{ id: 'easyproxy', set: false }, { id: 'tmdb', set: false }, { id: 'altadefinizione', set: false }]);
+
+  const secrets = [ENV.TMDB_API_KEY, 'sid=riservato', 'segreta-e-lunga'];
+  const answers = [
+    await other.send('PUT', 'credentials/tmdb', { value: ` ${secrets[0]}\n` }),
+    await other.send('PUT', 'credentials/altadefinizione', { value: `Cookie: ${secrets[1]}` }),
+    await other.send('PUT', 'credentials/easyproxy', { url: 'http://easyproxy.home:7860/', internal: '', password: secrets[2] }),
+  ];
+  assert.deepEqual(answers.map(({ status }) => status), [200, 200, 200]);
+  assert.deepEqual(answers[2].data.credentials[0], { id: 'easyproxy', set: true, url: 'http://easyproxy.home:7860', internal: '' });
+  assert.ok(answers[2].data.sources.every(({ active }) => active), 'ora ogni fonte ha ciò che le serve');
+  for (const secret of secrets) assert.ok(!JSON.stringify(answers).includes(secret), 'i valori non tornano mai alla pagina');
+  assert.deepEqual((await other.saved()).credentials, { tmdb: secrets[0], altadefinizione: secrets[1], easyproxy: { url: 'http://easyproxy.home:7860', internal: 'http://easyproxy.home:7860', password: secrets[2] } });
+  assert.equal((await stat(path.join(other.folder, 'config.json'))).mode & 0o777, 0o600, 'il file lo legge solo JanuSync');
+  const { easyproxy, tmdb } = (await other.send('GET', 'checks')).data;
+  assert.deepEqual([easyproxy, tmdb, seen.at(-1)], [{ state: 'up' }, { state: 'up' }, ['easyproxy.home:7860', secrets[2]]]);
+  assert.equal((await other.search.one('gandual', film())).length, 2);
+
+  const change = (values) => other.send('PUT', 'credentials/easyproxy', values);
+  assert.match((await change({ url: 'http://altro.example' })).data.error, /riscrivi la password/, 'non si può mandare la password salvata a un altro server');
+  assert.match((await change({ url: 'http://easyproxy.home:7860', internal: 'http://altro.example' })).data.error, /riscrivi la password/);
+  assert.equal((await change({ url: 'http://easyproxy.home:7860', password: 'nuova-password' })).status, 200);
+  assert.equal((await other.saved()).credentials.easyproxy.password, 'nuova-password');
+  assert.equal((await change({ url: 'http://easyproxy.home:7860', password: '' })).status, 200, 'vuota: resta quella salvata');
+
+  const { data } = await other.send('DELETE', 'credentials/easyproxy');
+  assert.deepEqual([data.credentials[0].set, data.sources[0].missing], [false, 'Serve EasyProxy']);
+  assert.equal((await other.send('GET', 'checks')).data.easyproxy.state, 'unset');
+  assert.deepEqual(Object.keys((await other.saved()).credentials).sort(), ['altadefinizione', 'tmdb']);
+  await other.end();
+});
+
+test('credenziali: quelle delle variabili non si cambiano e non si salvano; i valori sbagliati si rifiutano', async () => {
+  const other = await editable({ saved: { password: PASSWORD, credentials: { tmdb: 'f'.repeat(32) } } });
+  const { data } = await other.send('GET', 'state');
+  assert.deepEqual(data.credentials[1], { id: 'tmdb', set: true, variable: 'TMDB_API_KEY' });
+  assert.equal(other.config.credential('tmdb'), ENV.TMDB_API_KEY, 'la variabile vale di più');
+  for (const method of ['PUT', 'DELETE']) assert.match((await other.send(method, 'credentials/tmdb', { value: 'a'.repeat(32) })).data.error, /TMDB_API_KEY/);
+  await other.send('POST', 'keys', { name: 'TV' });
+  assert.deepEqual((await other.saved()).credentials, { tmdb: 'f'.repeat(32) }, 'le altre modifiche non toccano quelle salvate');
+  await other.end();
+
+  const empty = await editable({ env: {} });
+  const refused = async (id, values, reason) => {
+    const { status, data: { error } } = await empty.send('PUT', `credentials/${id}`, values);
+    assert.equal(status, 400);
+    assert.match(error, reason);
+  };
+  await refused('tmdb', { value: 'corta' }, /32 caratteri/);
+  await refused('tmdb', { value: { a: 1 } }, /32 caratteri/);
+  await refused('altadefinizione', { value: 'senza uguale' }, /come name=value/);
+  await refused('altadefinizione', { value: 'a=1\r\nx: 2' }, /come name=value/);
+  await refused('easyproxy', { url: 'http://easyproxy.home:7860' }, /scrivi la password/);
+  await refused('easyproxy', { url: 'http://easyproxy.home:7860', password: 'à' }, /non ammessi/);
+  for (const url of ['', 'easyproxy.home', 'ftp://a.example', 'http://u:p@a.example', 'http://a.example/?x=1']) await refused('easyproxy', { url, password: 'x' }, /indirizzo completo/);
+  await refused('constructor', { value: 'x' }, /non valida/);
+  await empty.end();
+});
+
+test('credenziali: il motivo di un rifiuto lo vede solo chi entra', async () => {
+  const other = await editable({ sites: { 'api.themoviedb.org': () => ({ status: 401, headers: {}, text: '' }) } });
+  assert.deepEqual((await other.send('GET', 'checks')).data.tmdb, { state: 'down', error: 'chiave TMDB non valida' });
+  assert.equal((await api('status', other, '')).data.tmdb, 'down');
+  await other.end();
+});
+
+test('ultime ricerche: una riga per titolo, con chi la chiede e cosa risponde ogni fonte', async () => {
+  const other = await editable({ sites: { 'vixsrc.to': () => ({ status: 403, headers: {}, text: '' }) } });
+  const list = async () => (await other.send('GET', 'searches')).data.searches;
+  await fetch(`${other.base}/stream/movie/tt1375666.json`);
+  const [first] = await list();
+  assert.deepEqual([first.title, first.path, first.via, first.link], ['Inception', 'movie/tt1375666', 'addon', 'Prova']);
+  assert.deepEqual(first.sources.map(({ source }) => source), ['VixSrc', 'Altadefinizione', 'Guardoserie', 'RaiPlay']);
+  assert.deepEqual([first.sources[0].error, first.sources[0].videos], ['vixsrc.to: HTTP 403', []]);
+  const [video] = first.sources[2].videos;
+  assert.match(`${video.name} ${video.details}`, /^\d+p .*Audio ITA/s);
+  assert.ok(first.sources.every(({ ms, cached }) => ms >= 0 && cached === false));
+
+  await fetch(`${other.base}/stream/movie/tt1375666.json`);
+  assert.deepEqual((await list())[0].sources.map(({ cached }) => cached), [false, true, true, true], 'ripetuta: solo la fonte in errore viene richiesta di nuovo');
+
+  // Il plugin e la pagina chiedono una fonte alla volta: resta una sola ricerca.
+  for (const id of ['vixsrc', 'raiplay']) await fetch(`${other.base}/nuvio/${id}/tv/1396/1/1.json`);
+  for (const id of ['guardoserie', 'raiplay']) await other.send('GET', `test/${id}/tv/1396/1/1`);
+  const [page, plugin, ...rest] = await list();
+  assert.deepEqual([page.via, page.link, page.sources.length, plugin.via, plugin.link, plugin.sources.length, rest.length], ['test', undefined, 2, 'plugin', 'Prova', 2, 2]);
+  assert.deepEqual([plugin.title, plugin.season, plugin.episode], ['Breaking Bad', 1, 1]);
+  assert.doesNotMatch(JSON.stringify(await list()), /https?:|sid=/);
+
+  for (let id = 1; id <= 110; id++) await other.search.all(film(String(id)), 5000, { via: 'addon', link: 'TV' });
+  assert.deepEqual([(await list()).length, (await list())[0].path], [100, 'movie/110'], 'la più recente in cima, le più vecchie si perdono');
+  await other.end();
+});
+
+test('log tecnico: racconta richieste, accessi, riproduzioni e modifiche, senza nulla di riservato', async () => {
+  const env = { ...ENV, JANUSYNC_ADS_COOKIE: 'sid=biscotto-riservato', JANUSYNC_EASYPROXY_URL: 'https://casa.example', JANUSYNC_EASYPROXY_PASSWORD: 'segreta-e-lunga' };
+  const other = await editable({ env, sites: { 'vixsrc.to': limitedVixsrc } });
+  const { streams } = await (await fetch(`${other.base}/stream/movie/27205.json`)).json();
+  for (const { url } of streams.filter(({ url }) => url.startsWith(other.base))) await fetch(url, { redirect: 'manual', headers: { 'user-agent': 'VLC/3.0' } });
+  await fetch(`${other.root}/${'b'.repeat(40)}/manifest.json`);
+  await login('sbagliata', other);
+  const { data } = await other.send('POST', 'keys', { name: 'TV' });
+  await other.send('DELETE', `keys/${data.keys[1].id}`);
+  const { lines } = (await other.send('GET', 'log')).data;
+  const text = lines.map((line) => `${line.level} ${line.text}`).join('\n');
+  for (const expected of [
+    /^info Login from /m, /^warning Login refused: wrong password/m, /^info GET api\.themoviedb\.org\/3\/movie\/27205: HTTP 200, \d+ ms$/m, /^info GET vixsrc\.to\/api\/movie\/27205: HTTP 200/m,
+    /^info EasyProxy, movy extractor: HTTP 200/m, /^info VixSrc movie\/27205: \d+ videos/m, /^info Search movie\/27205: \d+ videos from 5 sources/m,
+    /^info Play gandual movie\/27205 2160p-ita: sent to EasyProxy\. Link "Prova", VLC\/3\.0$/m, /^info Play vixsrc movie\/27205 \w+: playlist sent/m,
+    /^warning Refused a request with an unknown or revoked link$/m, /^info Settings: new link "TV"$/m, /^info Settings: link "TV" revoked$/m,
+  ]) assert.match(text, expected);
+  for (const secret of [ENV.TMDB_API_KEY, 'biscotto-riservato', 'segreta-e-lunga', KEY, PASSWORD, 'sbagliata', ...data.keys.map(({ links }) => links.addon.split('/').at(-2)), 'sx=', 'token']) assert.ok(!text.includes(secret), secret);
+  const { lines: fresh } = (await other.send('GET', `log?after=${lines.at(-2).id}`)).data;
+  assert.deepEqual(fresh.map(({ id }) => id), [lines.at(-1).id], 'la pagina chiede solo le righe nuove');
   await other.end();
 });
 

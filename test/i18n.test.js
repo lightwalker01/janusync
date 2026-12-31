@@ -4,7 +4,7 @@ import { decimal, localize, say, translate } from '../src/lib/i18n.js';
 import { italian } from '../src/lib/it.js';
 import { usedTexts } from './helpers.js';
 
-const SAME = ['JanuSync', 'Password', 'Menu', '{0} {1}: {2} ({3} ms)']; // uguali in tutte le lingue
+const SAME = ['JanuSync', 'Password', 'Menu']; // uguali in tutte le lingue
 
 test('lingue: ogni frase ha la sua traduzione, e nessuna traduzione è di troppo', () => {
   const texts = usedTexts();

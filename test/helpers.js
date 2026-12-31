@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { App } from '../src/app.js';
 import { Config } from '../src/config.js';
 import { EasyProxy } from '../src/easyproxy.js';
+import { Journal, logged } from '../src/journal.js';
 import { localize } from '../src/lib/i18n.js';
 import { Query } from '../src/query.js';
 import { Search } from '../src/search.js';
@@ -21,11 +22,12 @@ export const italian = (data) => (data === undefined ? data : JSON.parse(localiz
 export function setup({ sites, env = ENV, file = '/non/usato', saved = {}, sources = SOURCES, extractor = easyProxy(), ...options } = {}) {
   const net = fakeInternet(sites);
   const config = new Config(file, { keys: [{ id: 'prova', name: 'Prova', value: KEY }], language: 'it', ...saved }, sources, env);
-  const tmdb = new Tmdb({ key: config.tmdbKey, transport: net });
-  const log = [];
-  const easyproxy = config.easyproxy && new EasyProxy({ ...config.easyproxy, fetch: extractor });
-  const search = new Search({ easyproxy, sources, config, tmdb, transport: net, log: (line) => log.push(line), ...options });
-  return { net, config, tmdb, search, log };
+  const log = []; // senza le righe delle singole richieste: quelle si leggono in `journal`
+  const journal = new Journal({ secrets: () => config.secrets(), write: ({ text }) => { if (!/^(?:GET|POST) |^EasyProxy, /.test(text)) log.push(text); } });
+  const transport = logged(net, journal);
+  const tmdb = new Tmdb({ config, transport });
+  const search = new Search({ connect: (options) => new EasyProxy({ ...options, fetch: extractor }), sources, config, tmdb, transport, journal, ...options });
+  return { net, config, tmdb, search, journal, log };
 }
 
 /** JanuSync completo, in ascolto su una porta libera. */

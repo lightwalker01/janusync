@@ -8,7 +8,7 @@ export class Altadefinizione {
   id = 'altadefinizione';
   name = 'Altadefinizione';
   description = say`Movies and series, Italian audio. Needs your own account`;
-  site = 'https://altastreaming.duckdns.org';
+  site = 'https://altadefinizionestreaming.org';
   needsCookie = true;
 
   async find(query, { http, title, cookie }) {

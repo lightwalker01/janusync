@@ -122,7 +122,7 @@ test('impostazioni: chiave casuale stabile, file riservato, niente credenziali, 
   assert.equal((await Config.load(folder, SOURCES, { JANUSYNC_PASSWORD: 'scelta' })).password, 'scelta');
   const again = await Config.load(folder, SOURCES, {});
   assert.equal(again.password, password, 'quella scelta non sostituisce quella salvata');
-  assert.ok(again.hasKey(value) && !again.hasKey('altro') && !again.hasKey(undefined));
+  assert.ok(again.findKey(value).name === 'Main' && !again.findKey('altro') && !again.findKey(undefined));
   await writeFile(file, '{rotto');
   await assert.rejects(Config.load(folder, SOURCES, {}), /cannot be read/);
   assert.equal(await readFile(file, 'utf8'), '{rotto');

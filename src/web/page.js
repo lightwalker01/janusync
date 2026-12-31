@@ -1,12 +1,15 @@
 import { api, send } from './api.js';
+import { credentialCards, showChecks } from './credentials.js';
 import { $, element, speak, status, tr } from './dom.js';
 import { say, textOf } from './i18n.js';
 import { keyCard } from './links.js';
+import { watchLog } from './log.js';
+import { drawSearches } from './searches.js';
 import { sourceList } from './settings.js';
 import { serverStatus, title } from './status.js';
-import { titleTest } from './title.js';
+import { retryTitle, titleTest } from './title.js';
 
-const SECTIONS = ['titles', 'sources', 'links'];
+const SECTIONS = ['titles', 'sources', 'links', 'credentials', 'searches', 'log'];
 let current = null; // ultimo stato ricevuto dal server, solo dopo l'accesso
 let picked = ''; // fonte di cui si vede il dettaglio
 let saving = Promise.resolve();
@@ -23,16 +26,20 @@ async function route() {
   toggleMenu(false);
   $('home').hidden = Boolean(section);
   $('admin').hidden = !section;
+  watchLog(section === 'log');
   if (!section) return ask(false);
   for (const name of SECTIONS) $(name).hidden = name !== section;
   for (const link of $('nav').querySelectorAll('a')) link.ariaCurrent = link.hash === `#${section}` ? 'page' : null;
   scrollTo(0, 0);
   $(section).querySelector('h1').focus({ preventScroll: true });
+  if (section === 'credentials') readChecks();
+  if (section === 'searches') readSearches();
 }
 
 /** Chiede la password lì dove c'era il pulsante. L'indirizzo resta: dopo l'accesso si arriva dove si voleva andare. */
 function lock() {
   current = null;
+  watchLog(false);
   $('admin').hidden = true;
   $('home').hidden = false;
   ask(true);
@@ -51,7 +58,7 @@ function toggleMenu(open) {
   $('menu').textContent = tr(open ? say`Close` : say`Menu`);
 }
 
-/** Disegna fonti e link. `focus` è il comando appena usato: ridisegnando non si perde il punto. */
+/** Disegna fonti, link e credenziali. `focus` è il comando appena usato: ridisegnando non si perde il punto. */
 function draw(state, focus) {
   current = state;
   $('language').replaceChildren(...Object.entries(state.languages).map(([value, name]) => element('option', { value, textContent: name, selected: value === state.language })));
@@ -65,7 +72,11 @@ function draw(state, focus) {
     save: (change, options) => save(() => send('settings', 'PUT', change(current)), options),
   }));
   $('keys').replaceChildren(...state.keys.map((key) => keyCard(key, state.keys.length === 1, (id) => save(() => send(`keys/${id}`, 'DELETE')))));
-  const again = focus && $('source-list').querySelector(`[data-key="${focus}"]`);
+  $('credential-list').replaceChildren(...credentialCards(state.credentials, async (id, values) => {
+    const saved = await save(() => send(`credentials/${id}`, values ? 'PUT' : 'DELETE', values), { focus: `${id}-edit`, keep: true });
+    if (saved) readChecks();
+  }));
+  const again = focus && document.querySelector(`[data-key="${focus}"]`);
   if (again) (again.disabled ? again.parentElement.querySelector(':enabled') : again)?.focus({ preventScroll: true });
 }
 
@@ -96,6 +107,28 @@ function report(state, text) {
   hiding = setTimeout(() => { $('report').hidden = true; }, state === 'ok' ? 2000 : 8000);
 }
 
+/** Chiede se EasyProxy e TMDB accettano le credenziali appena mostrate. */
+async function readChecks() {
+  const { credentials } = current;
+  try {
+    const checks = await api('checks');
+    if (current?.credentials === credentials) showChecks($('credential-list'), credentials, checks);
+  } catch (error) {
+    report('error', textOf(error));
+  }
+}
+
+async function readSearches() {
+  try {
+    drawSearches($('search-list'), (await api('searches')).searches, (search) => {
+      location.hash = 'titles';
+      retryTitle(search, current.sources);
+    });
+  } catch (error) {
+    report('error', textOf(error));
+  }
+}
+
 async function readStatus() {
   $('status').replaceChildren(...await api('status').then(serverStatus, (error) => [title('error', textOf(error))]));
 }
@@ -119,6 +152,8 @@ $('key-form').onsubmit = async (event) => {
   const form = event.target;
   if (await save(() => send('keys', 'POST', { name: form.elements.name.value }))) form.reset();
 };
+
+$('searches-refresh').onclick = readSearches;
 
 $('language').onchange = async ({ target }) => {
   if (await save(() => send('language', 'PUT', { language: target.value }))) location.reload();

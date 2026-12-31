@@ -13,6 +13,34 @@ export function element(tag, properties = {}, ...children) {
   return node;
 }
 
+const CONFIRM_TIME = 4000;
+
+/** Pulsante per ciò che non si può annullare: chiede conferma con un secondo tocco. */
+export function confirmButton({ text, label, confirm }, action) {
+  const button = element('button', { className: 'button', type: 'button' });
+  const draw = (asking) => {
+    button.classList.toggle('danger', asking);
+    button.textContent = tr(asking ? confirm : text);
+    button.ariaLabel = tr(asking ? confirm : label);
+  };
+  let timer;
+  button.onclick = () => {
+    clearTimeout(timer);
+    if (button.classList.contains('danger')) return action();
+    draw(true);
+    timer = setTimeout(draw, CONFIRM_TIME, false);
+  };
+  draw(false);
+  return button;
+}
+
+/** `key` ritrova il comando dopo che la pagina è stata ridisegnata. */
+export function keyed(key, node, label) {
+  node.dataset.key = key;
+  if (label) node.ariaLabel = label;
+  return node;
+}
+
 export const status = (state, text) => element('span', { className: `status ${state}` }, element('span', { textContent: text }));
 
 /** Traduce i testi già scritti nella pagina: la frase inglese è la chiave. Si chiama una volta sola. */

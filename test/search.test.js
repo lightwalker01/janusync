@@ -29,14 +29,14 @@ test('gli errori non restano in memoria e dicono dove cercare', async () => {
   const { search, log } = setup({ sources: [source('x', async () => { if (++calls === 1) throw new TypeError('difetto'); return [{}]; })] });
   assert.deepEqual(await search.one('x', film()), []);
   assert.equal((await search.one('x', film())).length, 1);
-  assert.match(log[0], /errore interno, TypeError: difetto[\s\S]*search\.test\.js/);
+  assert.match(log[0], /TypeError: difetto[\s\S]*search\.test\.js/);
 });
 
 test('una ricerca troppo lunga viene interrotta', async () => {
   const stuck = source('x', (_, { http }) => http.text('/'));
   const { search, log } = setup({ sources: [stuck], timeout: 30, sites: { 'sito.example': () => new Promise((_, reject) => setTimeout(reject, 60, new Error('interrotta'))) } });
   assert.deepEqual(await search.one('x', film()), []);
-  assert.match(log[0], /tempo scaduto/);
+  assert.match(log[0], /timed out/);
 });
 
 test('fonti spente, senza accesso o in altro ordine', () => {
@@ -51,11 +51,11 @@ test('il sito di una fonte si può cambiare dalle impostazioni', async () => {
   assert.ok(net.calls.some(({ host }) => host === 'vix.example') && !net.calls.some(({ host }) => host === 'vixsrc.to'));
 });
 
-test('il registro non contiene chiavi, cookie o link', async () => {
-  const { search, log } = setup({ sites: { 'altastreaming.duckdns.org': () => { throw new Error('giù'); } } });
+test('il log non contiene chiavi, cookie o link', async () => {
+  const { search, journal, log } = setup({ sites: { 'altadefinizionestreaming.org': () => { throw new Error('giù'); } } });
   await search.all(film(), 5000);
-  assert.equal(log.length, 4);
-  assert.doesNotMatch(log.join('\n'), /0123456789abcdef|sid=|https?:|token/);
+  assert.equal(log.length, 5, 'quattro fonti e il totale');
+  assert.doesNotMatch(journal.list().map(({ text }) => text).join('\n'), /0123456789abcdef|sid=|https?:|token/);
 });
 
 test('identificativi: forme valide e non valide', () => {

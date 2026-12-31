@@ -1,9 +1,13 @@
 import { TtlCache } from './lib/cache.js';
-import { say } from './lib/i18n.js';
+import { say, textOf } from './lib/i18n.js';
 
-const answers = (check) => (check ? check.then(() => 'up', () => 'down') : 'unset');
+/** @returns {Promise<{state: 'up'|'down'|'unset', error?: Message}>} */
+const outcome = async (check) => {
+  if (!check) return { state: 'unset' };
+  return check.then(() => ({ state: 'up' }), (error) => ({ state: 'down', error: textOf(error) }));
+};
 
-/** Stato per la pagina pubblica: solo conteggi ed esiti. Nomi delle fonti, indirizzi ed errori li vede chi entra. */
+/** Stato del server. La parte pubblica ha solo conteggi ed esiti: nomi delle fonti, indirizzi ed errori li vede chi entra. */
 export class Status {
   #config;
   #search;
@@ -18,11 +22,19 @@ export class Status {
     this.#version = version;
   }
 
-  async read() {
-    const { easyproxy, tmdb, checkedAt } = await this.#checks.share('all', async () => {
-      const [first, second] = await Promise.all([answers(this.#search.checkEasyProxy()), answers(this.#tmdb.hasKey && this.#tmdb.check())]);
-      return { easyproxy: first, tmdb: second, checkedAt: new Date().toISOString() };
+  /** EasyProxy e TMDB rispondono e accettano le credenziali? Con il motivo, se no. */
+  checks() {
+    return this.#checks.share('all', async () => {
+      const [easyproxy, tmdb] = await Promise.all([outcome(this.#search.checkEasyProxy()), outcome(this.#tmdb.hasKey && this.#tmdb.check())]);
+      return { easyproxy, tmdb, checkedAt: new Date().toISOString() };
     });
+  }
+
+  /** Dopo un cambio di credenziali gli esiti di prima non valgono più. */
+  refresh() { this.#checks.clear(); }
+
+  async read() {
+    const { easyproxy: { state: easyproxy }, tmdb: { state: tmdb }, checkedAt } = await this.checks();
     const active = this.#search.active().length;
     const problem = [
       !active && say`No source is active.`,
