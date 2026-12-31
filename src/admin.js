@@ -5,6 +5,7 @@ import { details, heading } from './formats/label.js';
 import { installLinks, videoLink } from './formats/links.js';
 import { TtlCache } from './lib/cache.js';
 import { LANGUAGES, say } from './lib/i18n.js';
+import { keep, openPart } from './prova/prova.js';
 import { SourceError } from './net/client.js';
 import { Query } from './query.js';
 
@@ -59,11 +60,13 @@ export class Admin {
   async answer(request, path, origin) {
     const { method, headers, url } = request;
     if (FILES.has(path)) return method === 'GET' || method === 'HEAD' ? FILES.get(path) : json({ error: say`method not allowed` }, 405);
+    if (openPart(path)) return openPart(path); // TEMPORANEO: src/prova/
     if (!path.startsWith('/api/')) return null;
     if (path === '/api/login') return method === 'POST' ? this.#login(request, origin) : json({ error: say`method not allowed` }, 405);
     if (path === '/api/status' && method === 'GET') return json(await this.#status.read());
     if (path === '/api/language' && method === 'GET') return json({ language: this.#config.language });
     if (!this.#sessions.get(Admin.#token(headers))) return json({ error: say`please log in` }, 401);
+    if (path === '/api/prova' && method === 'POST') return json({ path: await keep(request) });
     if (path === '/api/logout' && method === 'POST') return this.#logout(headers);
     if (path.startsWith('/api/prepare/') && (method === 'GET' || method === 'POST')) return this.#prepare(path.split('/').slice(3), method === 'POST');
     if (method === 'PUT' && path === '/api/settings') return this.#change(request, origin, (body) => this.#config.update(body), () => `sources, active now: ${this.#search.active().map(({ name }) => name).join(', ') || 'none'}`);

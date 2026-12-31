@@ -1,0 +1,21 @@
+<!DOCTYPE html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Prova dei player</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#17171c;color:#f3f3f6;font:16px/1.5 -apple-system,system-ui,sans-serif}
+main{max-width:820px;margin:auto;padding:16px}h1{font-size:26px;margin:8px 0}h2{font-size:18px;margin:22px 0 4px}
+.video{position:sticky;top:0;z-index:1;background:#17171c;padding:8px 0}video{display:block;width:100%;height:34vh;background:#000;border-radius:8px}
+button{font:inherit;font-weight:600;min-height:48px;padding:0 18px;border:0;border-radius:8px;background:#cbb5f7;color:#17171c;width:100%;margin:6px 0}
+button:disabled{opacity:.5}a{color:#cbb5f7}#stato{min-height:1.5em;font-weight:600}
+p.riga{margin:4px 0;font-size:15px;overflow-wrap:anywhere}.ok{color:#9fdcbd}.ko{color:#ff8f8f}
+textarea{width:100%;height:260px;background:#0e0e12;color:#e6e6ea;border:1px solid #3a3a43;border-radius:8px;padding:10px;font:12px/1.45 ui-monospace,monospace}
+</style></head><body><main>
+<h1>Prova dei player</h1>
+<p>Prova <b>Friends 1x01</b> e <b>Inception</b> in 1080p, in nove versioni ciascuno, con il lettore di Safari e con quello di Stremio Web. Dura circa cinque minuti: lascia la pagina aperta e in primo piano. L'audio si sentirà a tratti.</p>
+<div class="video"><video id="v" controls playsinline></video><div id="stato" role="status"></div></div>
+<button id="via">Prova tutto</button>
+<div id="esiti"></div>
+<h2>Risultati da mandarmi</h2>
+<button id="copia">Copia tutto</button>
+<textarea id="testo" readonly aria-label="Risultati"></textarea>
+</main>
+<script src="/prova/hls.js"></script><script type="module" src="/prova/pagina.js"></script></body></html>
