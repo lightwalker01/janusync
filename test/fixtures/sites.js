@@ -158,6 +158,7 @@ export function easyProxy({ archive = new Map(), measure = () => ({ status: 'ok'
   return async (address, { headers, method = 'GET', body }) => {
     const { pathname, searchParams } = new URL(address);
     if (headers['x-api-password'] !== 'segreta-e-lunga') return new Response('{}', { status: 401 });
+    if (pathname.endsWith('/api/info')) return Response.json({ proxy: 'EasyProxy' });
     if (method === 'POST' && pathname.endsWith('/dual/cache/status')) {
       const { resolution } = JSON.parse(Buffer.from(JSON.parse(body).d, 'base64url'));
       const status = archive.get(resolution) ?? null;

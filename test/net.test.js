@@ -22,7 +22,7 @@ test('un nome che porta nella rete locale viene rifiutato', async (t) => {
   let answer = [{ address: '192.168.1.10', family: 4 }];
   t.mock.method(dns, 'lookup', (host, options, callback) => callback(null, answer));
   const lookup = (options) => new Promise((resolve) => publicLookup('x.example', options, (error, ...found) => resolve(error?.message ?? found)));
-  assert.equal(await lookup({}), 'indirizzo non pubblico');
+  assert.equal(await lookup({}), 'address is not public');
   answer = [...answer, { address: '8.8.8.8', family: 4 }];
   assert.deepEqual(await lookup({}), ['8.8.8.8', 4]);
   assert.deepEqual(await lookup({ all: true }), [[answer[1]]]);
@@ -32,8 +32,8 @@ test('le pagine si leggono solo dagli host previsti, anche dopo un rimando', asy
   const { http, calls } = client((url) => (url.pathname === '/via' ? to('https://altrove.example/') : ok), [/\.cdn\.example$/]);
   assert.equal(await http.text('/pagina'), 'ciao');
   assert.equal(await http.text('https://a.cdn.example/x'), 'ciao');
-  await assert.rejects(http.text('/via'), /altrove\.example: host non previsto/);
-  for (const url of ['https://10.0.0.1/', 'https://[::1]/', 'https://sito.example:8443/', 'https://u:p@sito.example/', 'ftp://sito.example/']) await assert.rejects(http.text(url), /non ammesso/, url);
+  await assert.rejects(http.text('/via'), /altrove\.example: unexpected host/);
+  for (const url of ['https://10.0.0.1/', 'https://[::1]/', 'https://sito.example:8443/', 'https://u:p@sito.example/', 'ftp://sito.example/']) await assert.rejects(http.text(url), /not allowed/, url);
   assert.equal(calls.length, 3);
 });
 
@@ -47,13 +47,13 @@ test('il cookie non segue i rimandi verso altri host e http diventa https', asyn
 test('i video si aprono ovunque, ma solo in lettura e senza cookie', async () => {
   const { http } = client(() => ok);
   assert.equal((await http.media('https://qualsiasi.example/v')).text, 'ciao');
-  await assert.rejects(http.media('https://x.example/', { headers: { cookie: 'a' } }), /senza cookie/);
-  await assert.rejects(http.media('https://x.example/', { method: 'POST' }), /solo in lettura/);
+  await assert.rejects(http.media('https://x.example/', { headers: { cookie: 'a' } }), /without cookies/);
+  await assert.rejects(http.media('https://x.example/', { method: 'POST' }), /read-only/);
 });
 
 test('rimandi infiniti, rifiuti e risposte non valide', async () => {
-  await assert.rejects(client(() => to('/ancora')).http.text('/'), /troppi rimandi/);
+  await assert.rejects(client(() => to('/ancora')).http.text('/'), /too many redirects/);
   await assert.rejects(client(() => ({ ...ok, status: 403 })).http.text('/'), /sito\.example: HTTP 403/);
-  await assert.rejects(client(() => ok).http.json('/'), /risposta non valida/);
+  await assert.rejects(client(() => ok).http.json('/'), /invalid response/);
   assert.equal(await client(() => ({ ...ok, status: 404 })).http.json('/'), null);
 });

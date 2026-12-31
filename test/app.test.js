@@ -124,7 +124,7 @@ test('impostazioni: chiave casuale stabile, file riservato, niente credenziali, 
   assert.equal(again.password, password, 'quella scelta non sostituisce quella salvata');
   assert.ok(again.hasKey(value) && !again.hasKey('altro') && !again.hasKey(undefined));
   await writeFile(file, '{rotto');
-  await assert.rejects(Config.load(folder, SOURCES, {}), /non è leggibile/);
+  await assert.rejects(Config.load(folder, SOURCES, {}), /cannot be read/);
   assert.equal(await readFile(file, 'utf8'), '{rotto');
   await rm(folder, { recursive: true });
 });

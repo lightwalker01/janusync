@@ -1,5 +1,6 @@
 import dns from 'node:dns';
 import { BlockList, isIP, isIPv4 } from 'node:net';
+import { say, TextError } from '../lib/i18n.js';
 
 const blocked = new BlockList();
 for (const [address, prefix] of [
@@ -24,7 +25,7 @@ export function publicLookup(hostname, options, callback) {
   dns.lookup(hostname, { ...options, all: true }, (error, found) => {
     if (error) return callback(error);
     const usable = found.filter(({ address }) => isPublicAddress(address));
-    if (!usable.length) return callback(new Error('indirizzo non pubblico'));
+    if (!usable.length) return callback(new TextError(say`address is not public`));
     if (options.all) return callback(null, usable);
     return callback(null, usable[0].address, usable[0].family);
   });

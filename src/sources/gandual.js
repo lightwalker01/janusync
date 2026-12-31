@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
 import { MasterPlaylist } from '../lib/hls.js';
+import { say } from '../lib/i18n.js';
 import { SourceError } from '../net/client.js';
 
 const MAX_VARIANTS = 2;
 const MIN_LINES = 720;
 const STATES = {
-  ready: 'Sincronia pronta', missing: 'Sincronia da misurare: primo avvio lento',
-  failed: 'Sincronia non riuscita: riprova da Prepara questo titolo', unknown: 'Sincronia non verificata',
+  ready: say`Sync ready`, missing: say`Sync not measured yet: slow first start`,
+  failed: say`Sync failed: try again with Prepare this title`, unknown: say`Sync not checked`,
 };
 const MAIN_SERVER = 'miami';
 const digest = (text, length) => createHash('sha1').update(text).digest('hex').slice(0, length);
@@ -20,7 +21,7 @@ const describe = ({ quality, codecs, bandwidth }) => ({ container: 'hls', qualit
 export class GanDual {
   id = 'gandual';
   name = 'GanDual Movy';
-  description = 'Film e serie fino al 4K, audio italiano';
+  description = say`Movies and series up to 4K, Italian audio`;
   site = 'https://www.movy.sx';
   siteFixed = true; // lo conosce l'estrattore di EasyProxy
   needsEasyProxy = true;
@@ -31,7 +32,7 @@ export class GanDual {
     if (!opened) return [];
     const { master, headers, url, source } = opened;
     const languages = master.languages('AUDIO');
-    const tracks = { audio: languages.length ? languages : ['originale'], subtitles: master.languages('SUBTITLES') };
+    const tracks = { audio: languages.length ? languages : [say`original`], subtitles: master.languages('SUBTITLES') };
     // Qualità non dichiarata: senza altre versioni è meglio di niente.
     if (!master.variants.length) return italian ? [] : [{ container: 'hls', url, headers, quality: '', ...tracks }];
     const best = GanDual.#useful(master, italian);
@@ -54,9 +55,9 @@ export class GanDual {
     if (!opened) return [];
     const variants = opened.master.variants.map(({ width, height, codecs, bandwidth }) => `${width}x${height} ${codecs.join('/')} ${(bandwidth / 1e6).toFixed(1)} Mbps`);
     return [
-      `Server di Movy: ${opened.source.server}`, `Qualità di Movy: ${variants.join(', ') || 'non dichiarate'}`,
-      `Audio italiano di VixSrc: ${italian ? `presente, ${italian.quality || 'qualità non dichiarata'}` : 'assente'}`,
-      italian && !GanDual.#useful(opened.master, italian).length && 'Movy non migliora VixSrc: nessun video proposto',
+      say`Movy server: ${opened.source.server}`, say`Movy qualities: ${variants.join(', ') || say`not declared`}`,
+      italian ? say`VixSrc Italian audio: available, ${italian.quality || say`quality not declared`}` : say`VixSrc Italian audio: missing`,
+      italian && !GanDual.#useful(opened.master, italian).length && say`Movy is no better than VixSrc: no video offered`,
     ].filter(Boolean);
   }
 
@@ -103,7 +104,7 @@ export class GanDual {
     if (found.page) link.searchParams.set('server', server); // in riproduzione serve lo stesso file
     const text = manifest ?? (await http.media(url, { headers: Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value])) }))?.text;
     const master = MasterPlaylist.parse(text, url);
-    if (!master) throw new SourceError('playlist di Movy non valida');
+    if (!master) throw new SourceError(say`invalid ${'Movy'} playlist`);
     return { master, headers, url, source: { page, link: link.href, server } };
   }
 }

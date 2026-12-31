@@ -23,13 +23,52 @@ before(async () => {
 after(() => app.close());
 
 test('la pagina e i suoi file si aprono senza permessi per gli altri siti', async () => {
-  for (const [path, type] of [['', 'text/html'], ['web/page.js', 'text/javascript'], ['web/dom.js', 'text/javascript'], ['web/device.js', 'text/javascript'], ['web/prepare.js', 'text/javascript'], ['web/settings.js', 'text/javascript'], ['web/links.js', 'text/javascript'], ['web/hls.js', 'text/javascript'], ['web/style.css', 'text/css'], ['web/logo.svg', 'image/svg'], ['web/fonts/text.woff2', 'font/woff2']]) {
+  for (const [path, type] of [['', 'text/html'], ['web/page.js', 'text/javascript'], ['web/dom.js', 'text/javascript'], ['web/device.js', 'text/javascript'], ['web/prepare.js', 'text/javascript'], ['web/settings.js', 'text/javascript'], ['web/links.js', 'text/javascript'], ['web/api.js', 'text/javascript'], ['web/status.js', 'text/javascript'], ['web/title.js', 'text/javascript'], ['web/i18n.js', 'text/javascript'], ['web/it.js', 'text/javascript'], ['web/logo-large.svg', 'image/svg'], ['web/hls.js', 'text/javascript'], ['web/style.css', 'text/css'], ['web/logo.svg', 'image/svg'], ['web/fonts/text.woff2', 'font/woff2']]) {
     const response = await fetch(`${app.root}/${path}`);
     assert.ok(response.ok && response.headers.get('content-type').startsWith(type), path);
     assert.equal(response.headers.get('access-control-allow-origin'), null);
     if (!path) assert.match(response.headers.get('content-security-policy'), /default-src 'none'; script-src 'self';.*frame-ancestors 'none'/);
   }
   assert.equal((await fetch(`${app.root}/web/../config.js`)).status, 404);
+});
+
+test('stato: aperto a tutti, senza nulla di riservato', async () => {
+  const env = { ...ENV, JANUSYNC_EASYPROXY_URL: 'https://casa.example', JANUSYNC_EASYPROXY_PASSWORD: 'segreta-e-lunga' };
+  let running = true;
+  const extractor = async (...request) => { if (!running) throw new Error('spento'); return easyProxy()(...request); };
+  const read = async (options) => {
+    const other = await open(options);
+    const { status, data } = await api('status', other, '');
+    await api('status', other, '');
+    const asked = other.net.calls.filter(({ host }) => host === 'api.themoviedb.org').length;
+    other.close();
+    assert.equal(status, 200);
+    return { ...data, asked };
+  };
+  const { version, uptime, checkedAt, ...rest } = await read({ env, extractor });
+  assert.match(version, /^\d+\.\d+\.\d+$/);
+  assert.ok(uptime >= 0 && Date.parse(checkedAt));
+  assert.deepEqual(rest, { sources: { active: 5, total: 5 }, easyproxy: 'up', tmdb: 'up', problem: null, asked: 1 }, 'chi ricarica la pagina non moltiplica le richieste');
+  running = false;
+  assert.deepEqual(await read({ env, extractor }).then(({ easyproxy, problem }) => [easyproxy, problem]), ['down', 'EasyProxy non risponde: alcuni video potrebbero mancare.']);
+  assert.deepEqual(await read({ env: {} }).then(({ easyproxy, tmdb }) => [easyproxy, tmdb]), ['unset', 'unset']);
+  const refused = await read({ sites: { 'api.themoviedb.org': () => ({ status: 401, headers: {}, text: '' }) } });
+  assert.deepEqual([refused.tmdb, refused.problem], ['down', 'TMDB non è disponibile: la maggior parte delle fonti non può cercare.']);
+});
+
+test('lingua: inglese all\'inizio, poi quella scelta, ovunque e anche dopo un riavvio', async () => {
+  const other = await editable({ saved: { password: PASSWORD, language: undefined } });
+  const film = async () => (await (await fetch(`${other.base}/stream/movie/tt1375666.json`)).json()).streams[0].description;
+  assert.deepEqual((await api('language', other, '')).data, { language: 'en' });
+  assert.equal((await api('state', other, '')).data.error, 'please log in');
+  assert.equal(await film(), 'H.264 / AAC · 4.5 Mbps\nAudio ITA, ENG, FRA · Subtitles ITA');
+  assert.equal((await other.send('PUT', 'language', { language: 'constructor' })).status, 400);
+  const { data } = await other.send('PUT', 'language', { language: 'it' });
+  assert.deepEqual([data.language, data.languages.it, data.sources[1].description], ['it', 'Italiano', 'Film e serie, audio italiano']);
+  assert.equal(await film(), 'H.264 / AAC · 4,5 Mbps\nAudio ITA, ENG, FRA · Sottotitoli ITA');
+  await other.send('PUT', 'settings', { sources: other.wanted });
+  assert.equal((await other.saved()).language, 'it', 'le altre modifiche non la cancellano');
+  await other.end();
 });
 
 test('senza accesso non si vede nulla, neanche con la chiave dei link', async () => {
@@ -156,7 +195,7 @@ test('impostazioni: una fonte legata all\'IP può non passare da EasyProxy', asy
   const other = await editable({ env, sites: { 'vixsrc.to': limitedVixsrc }, extractor: easyProxy() });
   const { data: { sources } } = await other.send('GET', 'state');
   assert.deepEqual(sources.map(({ canRelay }) => canRelay), [false, true, false, false, false], 'solo VixSrc può scegliere');
-  assert.equal((await other.search.one('vixsrc', film()))[0].note, 'Tramite EasyProxy');
+  assert.equal((await other.search.one('vixsrc', film()))[0].note.toString(), 'Through EasyProxy');
   const { data } = await other.send('PUT', 'settings', { sources: other.wanted.map((source) => ({ ...source, direct: true })) });
   assert.equal(data.sources[1].direct, true);
   assert.equal((await other.search.one('vixsrc', film()))[0].note, undefined);

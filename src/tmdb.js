@@ -1,4 +1,5 @@
 import { TtlCache } from './lib/cache.js';
+import { say, textOf } from './lib/i18n.js';
 import { SourceError } from './net/client.js';
 
 const HOUR = 3_600_000;
@@ -33,6 +34,11 @@ export class Tmdb {
       .map((item) => ({ type: item.media_type, id: String(item.id), name: item.title || item.name, year: Number.parseInt(item.release_date || item.first_air_date, 10) || null }));
   }
 
+  /** Risponde e accetta la chiave? @throws {SourceError} */
+  async check() { await this.#get('configuration', {}); }
+
+  get hasKey() { return Boolean(this.#key); }
+
   async #fromImdb(id, isTv) {
     const found = await this.#get(`find/${id}`, { external_source: 'imdb_id' });
     return found?.[isTv ? 'tv_results' : 'movie_results']?.[0]?.id;
@@ -53,7 +59,7 @@ export class Tmdb {
   }
 
   async #get(path, parameters) {
-    if (!this.#key) throw new SourceError('manca la chiave TMDB');
+    if (!this.#key) throw new SourceError(say`TMDB key missing`);
     const url = new URL(`https://api.themoviedb.org/3/${path}`);
     for (const [name, value] of Object.entries(parameters)) url.searchParams.set(name, value);
     // Le chiavi "v4" sono lunghe e viaggiano nell'intestazione, quelle "v3" nell'indirizzo.
@@ -64,10 +70,10 @@ export class Tmdb {
     try {
       response = await this.#transport.send({ url, headers, signal: AbortSignal.timeout(TIMEOUT) });
     } catch (error) {
-      throw new SourceError(`TMDB: ${error.code || error.message}`);
+      throw new SourceError(say`TMDB: ${error.code || textOf(error)}`);
     }
     if (response.status === 404) return null;
-    if (response.status !== 200) throw new SourceError(response.status === 401 ? 'chiave TMDB non valida' : `TMDB: HTTP ${response.status}`);
+    if (response.status !== 200) throw new SourceError(response.status === 401 ? say`TMDB key not valid` : `TMDB: HTTP ${response.status}`);
     return JSON.parse(response.text);
   }
 }

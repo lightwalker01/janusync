@@ -4,6 +4,7 @@ import { SettingsError } from './config.js';
 import { details, heading } from './formats/label.js';
 import { installLinks, videoLink } from './formats/links.js';
 import { TtlCache } from './lib/cache.js';
+import { LANGUAGES, say } from './lib/i18n.js';
 import { SourceError } from './net/client.js';
 import { Query } from './query.js';
 
@@ -12,7 +13,7 @@ const MAX_BODY = 8192;
 const MAX_FAILURES = 10;
 const FAILURES_WINDOW = 10 * 60_000;
 const COOKIE = 'janusync';
-const MISSING = { cookie: 'Manca il cookie del tuo accesso', easyproxy: 'Serve EasyProxy' };
+const MISSING = { cookie: say`The cookie of your account is missing`, easyproxy: say`EasyProxy is needed` };
 // Video e dati anche da altri siti: servono alla prova sul dispositivo. Il codice solo da qui.
 const PAGE_HEADERS = {
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' https:; media-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -24,49 +25,56 @@ const file = (name, type) => ({ status: 200, type, body: readFileSync(new URL(`w
 const font = (name) => ({ ...file(`fonts/${name}.woff2`, 'font/woff2'), headers: { 'Cache-Control': 'max-age=604800' } });
 const FILES = new Map([
   ['/', file('index.html', 'text/html; charset=utf-8')],
-  ...['page', 'dom', 'device', 'prepare', 'settings', 'links'].map((name) => [`/web/${name}.js`, file(`${name}.js`, 'text/javascript; charset=utf-8')]),
-  ['/web/hls.js', file('../lib/hls.js', 'text/javascript; charset=utf-8')], // lo stesso codice del server
+  ...['page', 'api', 'dom', 'status', 'title', 'device', 'prepare', 'settings', 'links'].map((name) => [`/web/${name}.js`, file(`${name}.js`, 'text/javascript; charset=utf-8')]),
+  // Lo stesso codice del server.
+  ...['hls', 'i18n', 'it'].map((name) => [`/web/${name}.js`, file(`../lib/${name}.js`, 'text/javascript; charset=utf-8')]),
   ['/web/style.css', file('style.css', 'text/css; charset=utf-8')],
+  ['/web/logo-large.svg', file('logo-large.svg', 'image/svg+xml')],
   ['/web/logo.svg', file('logo.svg', 'image/svg+xml')],
   ['/web/icon.svg', file('icon.svg', 'image/svg+xml')],
   ...['display', 'text', 'mono'].map((name) => [`/web/fonts/${name}.woff2`, font(name)]),
 ]);
 
-const json = (data, status = 200, headers = {}) => ({ status, type: 'application/json; charset=utf-8', body: JSON.stringify(data), headers });
+const json = (data, status = 200, headers = {}) => ({ status, type: 'application/json; charset=utf-8', data, headers });
 
-/** Pagina di amministrazione: accesso con password, link di installazione e prova di un titolo. */
+/** Pagina di stato, aperta a tutti, e amministrazione con password: fonti, link e prova di un titolo. */
 export class Admin {
   #config;
   #search;
+  #status;
   #tmdb;
   #sessions = new TtlCache({ ttl: 12 * HOUR, max: 20 });
   #failures = { count: 0, until: 0 };
 
-  constructor({ config, search, tmdb }) {
+  constructor({ config, search, status, tmdb }) {
     this.#config = config;
     this.#search = search;
+    this.#status = status;
     this.#tmdb = tmdb;
   }
 
   /** @returns {Promise<object|null>} null se l'indirizzo non riguarda la pagina */
   async answer(request, path, origin) {
     const { method, headers, url } = request;
-    if (FILES.has(path)) return method === 'GET' || method === 'HEAD' ? FILES.get(path) : json({ error: 'metodo non ammesso' }, 405);
+    if (FILES.has(path)) return method === 'GET' || method === 'HEAD' ? FILES.get(path) : json({ error: say`method not allowed` }, 405);
     if (!path.startsWith('/api/')) return null;
-    if (path === '/api/login') return method === 'POST' ? this.#login(request, origin) : json({ error: 'metodo non ammesso' }, 405);
-    if (!this.#sessions.get(Admin.#token(headers))) return json({ error: 'accesso richiesto' }, 401);
+    if (path === '/api/login') return method === 'POST' ? this.#login(request, origin) : json({ error: say`method not allowed` }, 405);
+    if (path === '/api/status' && method === 'GET') return json(await this.#status.read());
+    if (path === '/api/language' && method === 'GET') return json({ language: this.#config.language });
+    if (!this.#sessions.get(Admin.#token(headers))) return json({ error: say`please log in` }, 401);
     if (path === '/api/logout' && method === 'POST') return this.#logout(headers);
     if (path.startsWith('/api/prepare/') && (method === 'GET' || method === 'POST')) return this.#prepare(path.split('/').slice(3), method === 'POST');
     if (method === 'PUT' && path === '/api/settings') return this.#change(request, origin, (body) => this.#config.update(body));
+    if (method === 'PUT' && path === '/api/language') return this.#change(request, origin, ({ language }) => this.#config.speak(language));
     if (method === 'POST' && path === '/api/keys') return this.#change(request, origin, ({ name }) => this.#config.addKey(name));
     if (method === 'DELETE' && path.startsWith('/api/keys/')) return this.#change(request, origin, () => this.#config.removeKey(path.slice('/api/keys/'.length)));
-    if (method !== 'GET') return json({ error: 'metodo non ammesso' }, 405);
+    if (method !== 'GET') return json({ error: say`method not allowed` }, 405);
 
     const base = `${origin}/${this.#config.keys[0].value}`;
     if (path === '/api/state') return json(this.#state(origin));
     if (path === '/api/titles') return this.#titles(new URL(url, 'http://x').searchParams.get('q')?.trim());
     if (path.startsWith('/api/test/')) return this.#test(path.split('/').slice(3), base);
-    return json({ error: 'non trovato' }, 404);
+    return json({ error: say`not found` }, 404);
   }
 
   /** Un'altra pagina, anche della stessa rete, non può inviare JSON senza permesso. */
@@ -77,12 +85,12 @@ export class Admin {
   async #login(request, origin) {
     const now = Date.now();
     if (this.#failures.until < now) this.#failures = { count: 0, until: now + FAILURES_WINDOW };
-    if (this.#failures.count >= MAX_FAILURES) return json({ error: 'Troppi tentativi. Riprova fra 10 minuti.' }, 429);
-    if (!Admin.#isJson(request)) return json({ error: 'richiesta non valida' }, 400);
+    if (this.#failures.count >= MAX_FAILURES) return json({ error: say`Too many attempts. Try again in 10 minutes.` }, 429);
+    if (!Admin.#isJson(request)) return json({ error: say`invalid request` }, 400);
     const { password } = await Admin.#body(request);
     if (!this.#config.hasPassword(password)) {
       this.#failures.count++;
-      return json({ error: 'Password sbagliata.' }, 401);
+      return json({ error: say`Wrong password.` }, 401);
     }
     this.#failures.count = 0;
     const token = randomBytes(32).toString('hex');
@@ -112,18 +120,20 @@ export class Admin {
         id, name, description, enabled, active: enabled && !missing, missing: missing && MISSING[missing], site, usual, siteFixed, direct, canRelay,
       })),
       showOriginal: this.#config.showOriginal,
+      language: this.#config.language,
+      languages: LANGUAGES,
       keys: this.#config.keys.map(({ id, name, value }) => ({ id, name, links: installLinks(`${origin}/${value}`) })),
     };
   }
 
   async #change(request, origin, change) {
-    if (request.method !== 'DELETE' && !Admin.#isJson(request)) return json({ error: 'richiesta non valida' }, 400);
+    if (request.method !== 'DELETE' && !Admin.#isJson(request)) return json({ error: say`invalid request` }, 400);
     try {
       await change(await Admin.#body(request));
     } catch (error) {
-      if (error instanceof SettingsError) return json({ error: error.message }, 400);
-      console.error('Impostazioni non salvate:', error.message);
-      return json({ error: 'Impostazioni non salvate: la cartella dei dati non è scrivibile.' }, 500);
+      if (error instanceof SettingsError) return json({ error: error.text }, 400);
+      console.error('Settings not saved:', error.message);
+      return json({ error: say`Settings not saved: the data folder is not writable.` }, 500);
     }
     this.#search.forget();
     return json(this.#state(origin));
@@ -139,7 +149,7 @@ export class Admin {
     try {
       return json({ titles: await this.#tmdb.search(text.slice(0, 100)) });
     } catch (error) {
-      if (error instanceof SourceError) return json({ error: error.message }, 502);
+      if (error instanceof SourceError) return json({ error: error.text }, 502);
       throw error;
     }
   }
@@ -153,25 +163,25 @@ export class Admin {
   /** Con `start` avvia la misura della sincronia, altrimenti dice a che punto è. */
   async #prepare(parts, start) {
     const asked = this.#requested(parts);
-    if (!asked) return json({ error: 'richiesta non valida' }, 400);
+    if (!asked) return json({ error: say`invalid request` }, 400);
     try {
       const job = start ? await this.#search.prepare(asked.id, asked.query) : this.#search.prepared(asked.id, asked.query);
       return json(job ?? { running: false, rows: [] });
     } catch (error) {
-      if (error instanceof SourceError) return json({ error: error.message }, 409);
+      if (error instanceof SourceError) return json({ error: error.text }, 409);
       throw error;
     }
   }
 
   async #test(parts, base) {
     const asked = this.#requested(parts);
-    if (!asked) return json({ error: 'richiesta non valida' }, 400);
+    if (!asked) return json({ error: say`invalid request` }, 400);
     const { id, query, source } = asked;
     const { ms, error, notes, videos } = await this.#search.test(id, query);
     return json({
       ms, error, notes,
       videos: videos.map(({ video, checks }) => ({
-        name: heading(source, video), details: details(video), hls: video.container === 'hls',
+        name: heading(source, video, this.#config.language), details: details(video, this.#config.language), hls: video.container === 'hls',
         url: videoLink(base, source, query, video), original: video.original, checks, dual: Boolean(video.pair),
       })),
     });

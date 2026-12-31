@@ -5,7 +5,7 @@ import { linkByPosition, parsePlayers, score } from '../src/sources/guardoserie.
 import { pickEpisode, seasonSets, subtitleFiles, yearsOf } from '../src/sources/raiplay.js';
 import { signedPlaylist, vixEpisode } from '../src/sources/vixsrc.js';
 import { json, limitedVixsrc, missing } from './fixtures/sites.js';
-import { episode, film, setup } from './helpers.js';
+import { episode, film, italian, setup } from './helpers.js';
 
 const find = async (id, query, options) => {
   const context = setup(options);
@@ -36,7 +36,7 @@ test('VixSrc: senza chiave TMDB risponde comunque', async () => {
 test('VixSrc: se nega il 1080p restano le altre qualità, e la prova lo spiega', async () => {
   const { videos, search } = await find('vixsrc', film(), { sites: { 'vixsrc.to': limitedVixsrc } });
   assert.deepEqual(videos.map((v) => v.quality), ['720p', '480p']);
-  assert.deepEqual((await search.test('vixsrc', film())).notes, [
+  assert.deepEqual(italian((await search.test('vixsrc', film())).notes), [
     'Il player dichiara: canPlayFHD = false', 'Qualità senza h=1: 1280x720, 854x480', 'Qualità con h=1: vixsrc.to: HTTP 403',
   ]);
 });
@@ -44,7 +44,7 @@ test('VixSrc: se nega il 1080p restano le altre qualità, e la prova lo spiega',
 test('VixSrc: indirizzo firmato e player cambiato', () => {
   const html = "<script>window.masterPlaylist = { params: { 'token': 'abc', 'expires': '9', 'asn': '' }, url: 'https:\\/\\/vixsrc.to\\/playlist\\/7?b=1' }</script>";
   assert.equal(signedPlaylist(html, 'https://vixsrc.to'), 'https://vixsrc.to/playlist/7.m3u8?b=1&token=abc&expires=9');
-  assert.throws(() => signedPlaylist('<script></script>', 'https://vixsrc.to'), /è cambiato/);
+  assert.throws(() => signedPlaylist('<script></script>', 'https://vixsrc.to'), /has changed/);
 });
 
 test('VixSrc: le stagioni di Lupin seguono la numerazione del sito', () => {

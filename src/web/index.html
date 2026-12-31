@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,61 +11,79 @@
 <script type="module" src="/web/page.js"></script>
 </head>
 <body>
-<header>
-  <img src="/web/logo.svg" width="157" height="40" alt="JanuSync">
-  <button id="logout" class="button" hidden>Esci</button>
-</header>
-
-<main id="login" hidden>
-  <h1>Accesso</h1>
-  <form id="login-form">
-    <label class="field">Password
-      <input name="password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required>
-    </label>
-    <button class="button primary">Entra</button>
-    <p id="login-error" class="status error" role="alert" hidden></p>
-  </form>
-  <p class="muted">La password compare nel terminale all'avvio, sotto i link.</p>
+<!-- I testi sono in inglese: page.js li traduce all'apertura con lo stesso dizionario del server. -->
+<main id="home" class="home" hidden>
+  <img src="/web/logo-large.svg" width="600" height="600" alt="JanuSync">
+  <div class="stack">
+    <div id="status" role="status"></div>
+    <a id="enter" class="button primary" href="#sources">Administration</a>
+    <form id="login" class="stack" hidden>
+      <label class="field">Password
+        <input name="password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+      </label>
+      <div class="row"><button class="button primary grow">Log in</button><a class="button" href="#">Cancel</a></div>
+      <p id="login-error" class="status error" role="alert" hidden></p>
+      <small>The password appears in the terminal at startup, below the links.</small>
+    </form>
+  </div>
 </main>
 
-<main id="home" hidden>
-  <section>
-    <h1>Prova titolo</h1>
-    <form id="search-form" class="row">
-      <label class="field grow">Film o serie
-        <input name="q" type="search" enterkeyhint="search" autocomplete="off" required>
-      </label>
-      <button class="button primary">Cerca</button>
-    </form>
-    <p id="search-status" class="muted" role="status"></p>
-    <ul id="titles" class="titles"></ul>
-    <form id="episode-form" class="row" hidden>
-      <label class="field">Stagione <input name="season" type="number" inputmode="numeric" min="0" max="9999" value="1" required></label>
-      <label class="field">Episodio <input name="episode" type="number" inputmode="numeric" min="1" max="9999" value="1" required></label>
-      <button class="button">Prova episodio</button>
-    </form>
-    <div id="results" aria-live="polite"></div>
-  </section>
+<div id="admin" class="shell" hidden>
+  <div class="bar">
+    <img src="/web/logo.svg" width="157" height="40" alt="JanuSync">
+    <button id="menu" class="button" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+  </div>
+  <nav id="nav" class="nav" aria-label="Administration">
+    <img src="/web/logo.svg" width="172" height="44" alt="JanuSync">
+    <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Status</a>
+    <p>Content</p>
+    <a href="#titles"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>Try a title</a>
+    <a href="#sources"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/></svg>Sources</a>
+    <p>Connections</p>
+    <a href="#links"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7L12 17"/></svg>Install links</a>
+    <div class="end">
+      <label class="field">Language <select id="language"></select></label>
+      <button id="logout" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>Log out</button>
+    </div>
+  </nav>
 
-  <section>
-    <h2>Fonti</h2>
-    <p class="muted">Compaiono nelle app in quest'ordine. Le modifiche valgono da subito nell'addon; nel plugin, quando Nuvio rilegge l'elenco.</p>
-    <div id="sources"></div>
-  </section>
+  <main class="work">
+    <section id="titles" hidden>
+      <h1 tabindex="-1">Try a title</h1>
+      <form id="search-form" class="row">
+        <label class="field grow">Movie or series
+          <input name="q" type="search" enterkeyhint="search" autocomplete="off" required>
+        </label>
+        <button class="button primary">Search</button>
+      </form>
+      <p id="search-status" class="muted" role="status"></p>
+      <ul id="found" class="found"></ul>
+      <form id="episode-form" class="row" hidden>
+        <label class="field">Season <input name="season" type="number" inputmode="numeric" min="0" max="9999" value="1" required></label>
+        <label class="field">Episode <input name="episode" type="number" inputmode="numeric" min="1" max="9999" value="1" required></label>
+        <button class="button">Try episode</button>
+      </form>
+      <div id="results" class="list" aria-live="polite"></div>
+    </section>
 
-  <section>
-    <h2>Link di installazione</h2>
-    <p class="muted">In Nuvio installa l'addon o il plugin, non entrambi: i risultati si ripeterebbero. Ogni link contiene una chiave personale: non condividerlo.</p>
-    <div id="links"></div>
-    <form id="key-form" class="row">
-      <label class="field grow">Nuovo link per
-        <input name="name" maxlength="40" autocomplete="off" placeholder="TV del salotto" required>
-      </label>
-      <button class="button">Crea</button>
-    </form>
-  </section>
-</main>
+    <section id="sources" class="wide" hidden>
+      <div><h1 tabindex="-1">Sources</h1><p class="muted">They appear in the apps in this order. Every change is saved at once; in the plugin it shows when Nuvio reloads the list.</p></div>
+      <div id="source-list" class="split"></div>
+    </section>
+
+    <section id="links" hidden>
+      <div><h1 tabindex="-1">Install links</h1><p class="muted">One for each device, so you can revoke just one. Each contains a personal key: do not share it. In Nuvio install the addon or the plugin, not both, or results will appear twice.</p></div>
+      <div id="keys" class="list"></div>
+      <form id="key-form" class="row">
+        <label class="field grow">New link for
+          <input name="name" maxlength="40" autocomplete="off" placeholder="Living room TV" required>
+        </label>
+        <button class="button primary">Create</button>
+      </form>
+    </section>
+  </main>
+</div>
 <div id="report" class="report" role="status" hidden></div>
-<noscript>Questa pagina richiede JavaScript.</noscript>
+<noscript>This page needs JavaScript.</noscript>
 </body>
 </html>

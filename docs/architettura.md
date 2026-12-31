@@ -18,19 +18,20 @@ flowchart LR
 | --- | --- |
 | `src/index.js` | Avvio, arresto, comando `links` |
 | `src/app.js` | Indirizzi HTTP e controllo della chiave |
-| `src/admin.js`, `src/web/` | Pagina di amministrazione: accesso, link, prova di un titolo |
+| `src/admin.js` | Indirizzi della pagina: accesso, impostazioni, prova di un titolo |
+| `src/status.js` | Stato del server per chiunque apra la pagina |
 | `src/config.js` | Impostazioni in `config.json`: lettura, controllo e modifica |
 | `src/query.js` | Titolo richiesto: tipo, ID, stagione, episodio |
 | `src/search.js` | Fonti in parallelo, tempi massimi, risultati condivisi, registro |
 | `src/easyproxy.js` | Tutto ciò che si chiede a EasyProxy: link cifrati, estrattori, misura della sincronia |
 | `src/preparation.js` | Lavori lunghi avviati dalla pagina e loro avanzamento |
 | `src/probe.js` | Apre un video dal server, come farebbero i diversi player |
-| `src/web/settings.js`, `src/web/links.js` | Elenco delle fonti; link personali |
+| `src/web/page.js` | Sezioni, accesso e salvataggi; `status.js`, `title.js`, `settings.js` e `links.js` disegnano ciascuno la propria |
 | `src/web/device.js` | Apre un video dal dispositivo che mostra la pagina |
 | `src/tmdb.js` | Dati del titolo, letti una volta per tutte le fonti |
 | `src/sources/` | Una classe per fonte |
 | `src/net/` | Indirizzi pubblici, connessioni, host ammessi |
-| `src/lib/` | Memoria a tempo, playlist HLS, testo |
+| `src/lib/` | Memoria a tempo, playlist HLS, testo, lingue |
 | `src/formats/` | Risposte per addon e plugin, link, etichette |
 
 ## Indirizzi
@@ -44,16 +45,18 @@ Quelli per le app iniziano con `/<chiave>`:
 | `/nuvio/<fonte>/movie/<id>.json`, `/nuvio/<fonte>/tv/<id>/<s>/<e>.json` | Risultati di una fonte per il plugin |
 | `/play/<fonte>/…/<qualità>.m3u8` | Playlist con una sola qualità; con `-ita` rimanda a EasyProxy, che unisce due fonti |
 
-Gli altri sono `/health` e la pagina di amministrazione: `/`, `/web/…` e `/api/…`.
+Gli altri sono `/health` e la pagina: `/`, `/web/…` e `/api/…`. Senza accesso rispondono solo `/api/status`, `/api/language` (in lettura) e `/api/login`.
 
 L'addon risponde entro 12 secondi con le fonti pronte; quelle in ritardo finiscono comunque e servono la richiesta successiva. Nel plugin ogni fonte risponde per conto proprio, entro 20 secondi.
 
 Le playlist non vengono conservate: `/play` ripete la ricerca, o usa quella dell'ultimo minuto. Così il link resta valido anche dopo un riavvio.
 
-## Pagina di amministrazione
+## Pagina
 
 HTML, CSS e JavaScript senza librerie, letti in memoria all'avvio. Caratteri Red Hat inclusi (licenza in `src/web/fonts/OFL.txt`): la pagina contatta altri siti solo con la prova sul dispositivo. Il codice arriva sempre e solo da JanuSync.
 
+- **Stato:** la vede chiunque, quindi contiene solo versione, tempo di attività, numero di fonti attive ed esito di EasyProxy e TMDB. Nomi delle fonti, indirizzi ed errori restano dietro la password. Gli altri servizi si interrogano al massimo una volta al minuto, e solo se qualcuno apre la pagina.
+- **Amministrazione:** ogni voce del menu è un indirizzo (`#titles`, `#sources`, `#links`), quindi si può ricaricare o salvare fra i preferiti. Se l'accesso manca o scade, la password si chiede nella pagina di stato e poi si arriva dove si voleva andare.
 - **Accesso:** password propria, distinta dalle chiavi dei link. Sessione di 12 ore in un cookie `HttpOnly` e `SameSite=Strict`; dopo 10 errori si attende fino a 10 minuti. Le risposte della pagina non sono leggibili da altri siti.
 - **Fonti:** accese o spente, ordine, sito e, per quelle legate all'IP, passaggio da EasyProxy. Ogni modifica si salva da sola con `PUT /api/settings`, che riceve l'elenco completo. Un sito deve essere un nome pubblico in HTTPS; se è quello predefinito non si salva, così segue gli aggiornamenti. Con `siteFixed = true` nella classe non si può cambiare.
 - **Link personali:** `POST /api/keys` ne crea uno, `DELETE /api/keys/<id>` lo revoca subito. Uno per dispositivo permette di revocarne uno solo; l'ultimo non si può togliere.
@@ -61,6 +64,17 @@ HTML, CSS e JavaScript senza librerie, letti in memoria all'avvio. Caratteri Red
 - **Prova titolo:** per ogni video apre playlist, chiave e primo pezzo di video e audio, in tre modi: con le intestazioni della fonte (Nuvio, app di Stremio), senza (VLC, Safari) e da un altro sito (Stremio Web). La prova parte dal server: un link valido solo per il suo IP risulta aperto anche se su un altro dispositivo non lo è. Se il video passa da EasyProxy, dal server si controlla solo che la fonte risponda; se unisce due fonti, si prova solo dal dispositivo.
 - **Prova su questo dispositivo:** il browser ripete gli stessi passaggi, poi avvia il video senza audio. Per VixSrc prova due playlist: A, quella con una sola qualità creata da JanuSync, e B, quella originale chiesta dal server. Se parte solo B, il difetto è nella nostra; se non parte nessuna, il link è probabilmente legato all'IP del server. Serve un browser che riproduce HLS da solo, come Safari. Se i video passano da EasyProxy, prova solo quel link; se un video unito non parte, prova anche il solo video e il solo audio italiano.
 - **Note della fonte:** VixSrc riporta cosa dichiara il player sul 1080p e le qualità ottenute con e senza `h=1`.
+
+## Lingue
+
+Inglese, predefinito, e italiano. La lingua è una sola per server: vale per la pagina, i risultati nelle app, i messaggi e il registro. Si sceglie dal menu (`PUT /api/language`) e si salva in `config.json`.
+
+- La frase inglese scritta nel codice è anche la chiave: `` say`EasyProxy is not responding: ${reason}` ``. Le traduzioni sono in `src/lib/it.js`, usato dal server e dal browser; se ne manca una, compare l'inglese.
+- `say` non traduce: conserva frase e valori. La traduzione avviene quando si mostra, in `localize` per le risposte JSON e in `element` per la pagina. Così un risultato in memoria cambia lingua con il resto.
+- I testi di `index.html` si traducono all'apertura della pagina, con lo stesso dizionario.
+- Gli errori da mostrare estendono `TextError`: `text` è la frase da tradurre, `message` quella inglese.
+- `test/i18n.test.js` fallisce se una frase non ha traduzione, o se una traduzione non serve più.
+- Per aggiungere una lingua: un file come `it.js`, il suo nome in `LANGUAGES` e `TEXTS` (`src/lib/i18n.js`) e fra i file serviti in `src/admin.js`.
 
 ## EasyProxy
 
@@ -100,7 +114,7 @@ Una classe in `src/sources/`, aggiunta all'elenco in `index.js`:
 export class Esempio {
   id = 'esempio';                  // usato negli indirizzi e nelle impostazioni
   name = 'Esempio';
-  description = 'Film e serie';
+  description = say`Movies and series`;
   site = 'https://esempio.it';     // modificabile dalle impostazioni
   hosts = [/\.player\.example$/];  // altri host ammessi, facoltativo
 
@@ -111,7 +125,7 @@ export class Esempio {
 }
 ```
 
-- `find` restituisce un elenco vuoto se il titolo non c'è. Se il sito rifiuta o cambia, lancia `SourceError`: nel registro i due casi restano distinti.
+- `find` restituisce un elenco vuoto se il titolo non c'è. Se il sito rifiuta o cambia, lancia `SourceError` con una frase `say`: nel registro i due casi restano distinti.
 - Campi di un video: `container`, `url` oppure `playlist` (testo), `quality`, `audio`; facoltativi `pair` (due fonti unite da EasyProxy, con `target`, il link a cui mandare il player), `headers`, `subtitles` (lingue), `subtitleFiles` (sottotitoli in file separati), `codecs`, `bitrate`, `size`, `player`, `note`.
 - Facoltativo: `original`, la playlist da cui è ricavata `playlist`, usata solo nelle prove. Il metodo `inspect(query, { http, title })` restituisce righe di testo da mostrare in "Prova titolo".
 - `ipBound = true` nella classe, se i link valgono solo per l'IP del server.
@@ -135,6 +149,7 @@ export class Esempio {
 | Risultati delle ricerche | 60 secondi | 100 |
 | Titoli TMDB | 6 ore | 200 |
 | Accessi alla pagina | 12 ore | 20 |
+| Esito di EasyProxy e TMDB | 60 secondi | 1 |
 | Connessioni inattive | 10 secondi | 4 per host |
 
 Una risposta non può superare 2 MB. `test/memory.test.js` esegue 3500 ricerche e fallisce se la memoria cresce di oltre 2 MB.

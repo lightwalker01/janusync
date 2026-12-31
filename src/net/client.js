@@ -1,9 +1,11 @@
 import { isIP } from 'node:net';
+import { say, TextError, textOf } from '../lib/i18n.js';
 
 const MAX_REDIRECTS = 5;
 export const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-export class SourceError extends Error {}
+/** Una fonte non ha potuto rispondere, per un motivo che si può mostrare. */
+export class SourceError extends TextError {}
 
 /**
  * Accesso alla rete per una singola ricerca.
@@ -34,13 +36,13 @@ export class SourceClient {
     try {
       return JSON.parse(text);
     } catch {
-      throw new SourceError(`${new URL(path, this.site).hostname}: risposta non valida`);
+      throw new SourceError(say`${new URL(path, this.site).hostname}: invalid response`);
     }
   }
 
   /** Legge una playlist, o con headOnly solo le intestazioni di un file. */
   async media(url, options = {}) {
-    if (options.method || options.headers?.cookie) throw new SourceError('i video si aprono solo in lettura e senza cookie');
+    if (options.method || options.headers?.cookie) throw new SourceError(say`videos are opened read-only and without cookies`);
     return this.#accept(await this.#follow(new URL(url), options, () => true));
   }
 
@@ -57,13 +59,13 @@ export class SourceClient {
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       if (url.protocol === 'http:' && !url.port) url.protocol = 'https:';
       const host = url.hostname;
-      if (url.protocol !== 'https:' || url.port || url.username || isIP(host.replace(/^\[|\]$/g, ''))) throw new SourceError(`${host}: indirizzo non ammesso`);
-      if (!allowed(host)) throw new SourceError(`${host}: host non previsto`);
+      if (url.protocol !== 'https:' || url.port || url.username || isIP(host.replace(/^\[|\]$/g, ''))) throw new SourceError(say`${host}: address not allowed`);
+      if (!allowed(host)) throw new SourceError(say`${host}: unexpected host`);
       let response;
       try {
         response = await this.#transport.send({ url, method, headers: sent, body, headOnly, signal: this.#signal });
       } catch (error) {
-        throw new SourceError(`${host}: ${error.code === 'ABORT_ERR' ? 'tempo scaduto' : error.code || error.message}`);
+        throw new SourceError(say`${host}: ${error.code === 'ABORT_ERR' ? say`timed out` : error.code || textOf(error)}`);
       }
       const { status, headers: { location } } = response;
       if (status < 300 || status >= 400 || !location) return { ...response, host, url: url.href };
@@ -71,6 +73,6 @@ export class SourceClient {
       if (url.hostname !== host) delete sent.cookie;
       if (status !== 307 && status !== 308) { method = 'GET'; body = undefined; delete sent['content-type']; }
     }
-    throw new SourceError(`${url.hostname}: troppi rimandi`);
+    throw new SourceError(say`${url.hostname}: too many redirects`);
   }
 }

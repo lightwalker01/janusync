@@ -5,19 +5,21 @@ import { addonManifest, addonStream } from './formats/addon.js';
 import { isOriginal } from './formats/label.js';
 import { videoLink, videoName } from './formats/links.js';
 import { pluginCode, pluginManifest, pluginStream } from './formats/nuvio.js';
+import { localize, say } from './lib/i18n.js';
 import { Query } from './query.js';
+import { Status } from './status.js';
 
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-export const ABOUT = { version, description: 'Film e serie TV alla massima qualità, con audio italiano.' };
+export const ABOUT = { version, description: say`Movies and TV series in the best quality, with Italian audio.` };
 
 const HEADERS = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff' };
 // Solo per addon e plugin: le app li leggono da altri siti. La pagina di amministrazione no.
 const OPEN = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' };
 const HOST = /^(?:[\w.-]+|\[[\da-f:]+\])(?::\d{1,5})?$/i;
 
-const json = (data, status = 200) => ({ status, type: 'application/json; charset=utf-8', body: JSON.stringify(data), headers: OPEN });
+const json = (data, status = 200) => ({ status, type: 'application/json; charset=utf-8', data, headers: OPEN });
 const text = (body, type) => ({ status: 200, type, body, headers: OPEN });
-const NOT_FOUND = json({ error: 'non trovato' }, 404);
+const NOT_FOUND = json({ error: say`not found` }, 404);
 
 /** Risponde ad addon e plugin, con indirizzi che iniziano con una chiave personale. Il resto passa alla pagina di amministrazione. */
 export class App {
@@ -32,7 +34,7 @@ export class App {
     this.#search = search;
     this.#publicUrl = publicUrl.replace(/\/+$/, '');
     this.#deadline = deadline;
-    this.#admin = new Admin({ config, search, tmdb });
+    this.#admin = new Admin({ config, search, status: new Status({ config, search, tmdb, version }), tmdb });
     this.server = http.createServer((request, response) => this.#handle(request, response));
   }
 
@@ -41,23 +43,24 @@ export class App {
     try {
       answer = await this.#answer(request);
     } catch (error) {
-      console.error('Errore interno:', error.stack);
-      answer = json({ error: 'errore interno' }, 500);
+      console.error('Internal error:', error.stack);
+      answer = json({ error: say`internal error` }, 500);
     }
-    response.writeHead(answer.status, { ...HEADERS, ...answer.headers, 'Content-Type': answer.type, 'Content-Length': Buffer.byteLength(answer.body) });
-    response.end(request.method === 'HEAD' ? undefined : answer.body);
+    const body = answer.body ?? localize(answer.data, this.#config.language);
+    response.writeHead(answer.status, { ...HEADERS, ...answer.headers, 'Content-Type': answer.type, 'Content-Length': Buffer.byteLength(body) });
+    response.end(request.method === 'HEAD' ? undefined : body);
   }
 
   async #answer(request) {
     const { method, url, headers } = request;
     const path = url.split('?', 1)[0];
     const origin = this.#publicUrl || (HOST.test(headers.host) && `http://${headers.host}`);
-    if (!origin) return json({ error: 'intestazione Host non valida' }, 400);
+    if (!origin) return json({ error: say`invalid Host header` }, 400);
     const page = await this.#admin.answer(request, path, origin);
     if (page) return page;
 
     if (method === 'OPTIONS') return json({});
-    if (method !== 'GET' && method !== 'HEAD') return json({ error: 'metodo non ammesso' }, 405);
+    if (method !== 'GET' && method !== 'HEAD') return json({ error: say`method not allowed` }, 405);
     if (path === '/health') return json({ ok: true, version });
 
     const [key, area, ...rest] = App.#segments(path);
@@ -109,6 +112,6 @@ export class App {
 
   #list(format, source, videos, query, base) {
     return videos.filter((video) => this.#config.showOriginal || !isOriginal(video))
-      .map((video) => format(source, video, videoLink(base, source, query, video)));
+      .map((video) => format(source, video, videoLink(base, source, query, video), this.#config.language));
   }
 }

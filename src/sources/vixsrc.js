@@ -1,4 +1,5 @@
 import { MasterPlaylist } from '../lib/hls.js';
+import { say } from '../lib/i18n.js';
 import { firstMatch } from '../lib/text.js';
 import { SourceError, USER_AGENT } from '../net/client.js';
 
@@ -18,11 +19,11 @@ export function signedPlaylist(html, site) {
   const script = html.slice(start, html.indexOf('</script>', start)).replaceAll('\\/', '/');
   const params = firstMatch(script, /params['"]?\s*:\s*\{([^}]*)\}/);
   const address = params && firstMatch(script.replace(params, ''), /\burl['"]?\s*:\s*['"]([^'"]+)/);
-  if (start < 0 || !address) throw new SourceError('il player di VixSrc è cambiato');
+  if (start < 0 || !address) throw new SourceError(say`the VixSrc player has changed`);
   const url = new URL(address, site);
   if (!url.pathname.endsWith('.m3u8')) url.pathname = `${url.pathname.replace(/\/$/, '')}.m3u8`;
   for (const [, name, value] of params.matchAll(/(\w+)['"]?\s*:\s*['"]?([^'",\s]+)/g)) url.searchParams.set(name, value);
-  if (!url.searchParams.has('token')) throw new SourceError('il player di VixSrc è cambiato');
+  if (!url.searchParams.has('token')) throw new SourceError(say`the VixSrc player has changed`);
   if (/canPlayFHD\s*=\s*true/.test(html)) url.searchParams.set('h', '1');
   return url.href;
 }
@@ -30,7 +31,7 @@ export function signedPlaylist(html, site) {
 export class VixSrc {
   id = 'vixsrc';
   name = 'VixSrc';
-  description = 'Film e serie, audio italiano';
+  description = say`Movies and series, Italian audio`;
   site = 'https://vixsrc.to';
   ipBound = true;
 
@@ -60,16 +61,16 @@ export class VixSrc {
       if (fhd) url.searchParams.set('h', '1');
       try {
         const { variants } = await this.#master(url.href, http);
-        return variants.map(({ width, height }) => `${width}x${height}`).join(', ') || 'non dichiarate';
+        return variants.map(({ width, height }) => `${width}x${height}`).join(', ') || say`not declared`;
       } catch (error) {
-        if (error instanceof SourceError) return error.message;
+        if (error instanceof SourceError) return error.text;
         throw error;
       }
     };
     const [without, asked] = await Promise.all([qualities(false), qualities(true)]);
     return [
-      `Il player dichiara: ${firstMatch(html, /(canPlayFHD[^;,<\n]{0,40})/)?.trim() ?? 'canPlayFHD assente'}`,
-      `Qualità senza h=1: ${without}`, `Qualità con h=1: ${asked}`,
+      say`The player declares: ${firstMatch(html, /(canPlayFHD[^;,<\n]{0,40})/)?.trim() ?? say`no canPlayFHD`}`,
+      say`Qualities without h=1: ${without}`, say`Qualities with h=1: ${asked}`,
     ];
   }
 
@@ -81,7 +82,7 @@ export class VixSrc {
 
   async #master(url, http) {
     const master = MasterPlaylist.parse(await http.text(url, { headers: { referer: `${http.site}/`, origin: http.site } }), url);
-    if (!master) throw new SourceError('playlist di VixSrc non valida');
+    if (!master) throw new SourceError(say`invalid ${'VixSrc'} playlist`);
     return master;
   }
 
