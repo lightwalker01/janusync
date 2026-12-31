@@ -3,12 +3,13 @@ import { credentialCards, showChecks } from './credentials.js';
 import { $, element, speak, status, tr } from './dom.js';
 import { say, textOf } from './i18n.js';
 import { keyCard } from './links.js';
-import { searchTable } from './log.js';
+import { watchLog } from './log.js';
+import { drawSearches } from './searches.js';
 import { sourceList } from './settings.js';
 import { serverStatus, title } from './status.js';
-import { titleTest } from './title.js';
+import { retryTitle, titleTest } from './title.js';
 
-const SECTIONS = ['titles', 'sources', 'links', 'credentials', 'log'];
+const SECTIONS = ['titles', 'sources', 'links', 'credentials', 'searches', 'log'];
 let current = null; // ultimo stato ricevuto dal server, solo dopo l'accesso
 let picked = ''; // fonte di cui si vede il dettaglio
 let saving = Promise.resolve();
@@ -25,18 +26,20 @@ async function route() {
   toggleMenu(false);
   $('home').hidden = Boolean(section);
   $('admin').hidden = !section;
+  watchLog(section === 'log');
   if (!section) return ask(false);
   for (const name of SECTIONS) $(name).hidden = name !== section;
   for (const link of $('nav').querySelectorAll('a')) link.ariaCurrent = link.hash === `#${section}` ? 'page' : null;
   scrollTo(0, 0);
   $(section).querySelector('h1').focus({ preventScroll: true });
   if (section === 'credentials') readChecks();
-  if (section === 'log') readLog();
+  if (section === 'searches') readSearches();
 }
 
 /** Chiede la password lì dove c'era il pulsante. L'indirizzo resta: dopo l'accesso si arriva dove si voleva andare. */
 function lock() {
   current = null;
+  watchLog(false);
   $('admin').hidden = true;
   $('home').hidden = false;
   ask(true);
@@ -115,9 +118,12 @@ async function readChecks() {
   }
 }
 
-async function readLog() {
+async function readSearches() {
   try {
-    $('searches').replaceChildren(searchTable((await api('log')).searches));
+    drawSearches($('search-list'), (await api('searches')).searches, (search) => {
+      location.hash = 'titles';
+      retryTitle(search, current.sources);
+    });
   } catch (error) {
     report('error', textOf(error));
   }
@@ -147,7 +153,7 @@ $('key-form').onsubmit = async (event) => {
   if (await save(() => send('keys', 'POST', { name: form.elements.name.value }))) form.reset();
 };
 
-$('log-refresh').onclick = readLog;
+$('searches-refresh').onclick = readSearches;
 
 $('language').onchange = async ({ target }) => {
   if (await save(() => send('language', 'PUT', { language: target.value }))) location.reload();

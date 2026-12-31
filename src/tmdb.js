@@ -73,7 +73,7 @@ export class Tmdb {
     else url.searchParams.set('api_key', this.#key);
     let response;
     try {
-      response = await this.#transport.send({ url, headers, signal: AbortSignal.timeout(TIMEOUT) });
+      response = await this.#transport.send({ url, headers, named: true, signal: AbortSignal.timeout(TIMEOUT) });
     } catch (error) {
       throw new SourceError(say`TMDB: ${error.code || textOf(error)}`);
     }

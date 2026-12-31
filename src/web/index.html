@@ -43,7 +43,8 @@
     <a href="#links"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7L12 17"/></svg>Install links</a>
     <a href="#credentials"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></svg>Credentials</a>
     <p>Monitoring</p>
-    <a href="#log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Log</a>
+    <a href="#searches"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>Latest searches</a>
+    <a href="#log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Technical log</a>
     <div class="end">
       <label class="field">Language <select id="language"></select></label>
       <button id="logout" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>Log out</button>
@@ -90,9 +91,21 @@
       <div id="credential-list" class="list"></div>
     </section>
 
+    <section id="searches" hidden>
+      <div class="card-head"><div><h1 tabindex="-1">Latest searches</h1><p class="muted">The latest 100, without links or credentials. They are lost when the server restarts.</p></div><button id="searches-refresh" class="button" type="button">Refresh</button></div>
+      <div id="search-list"></div>
+    </section>
+
     <section id="log" class="wide" hidden>
-      <div class="card-head"><div><h1 tabindex="-1">Log</h1><p class="muted">The latest 200 searches, without links or credentials. It empties when the server restarts.</p></div><button id="log-refresh" class="button" type="button">Refresh</button></div>
-      <div id="searches"></div>
+      <div><h1 tabindex="-1">Technical log</h1><p class="muted">What the server is doing, in English and without passwords, keys or full addresses. It updates by itself and keeps the latest 1000 lines, until a restart.</p></div>
+      <form id="log-filter" class="row">
+        <label class="field">Show
+          <select name="level"><option value="info">Everything</option><option value="warning">Warnings and errors</option><option value="error">Errors only</option></select>
+        </label>
+        <label class="field grow">Containing <input name="text" type="search" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+      </form>
+      <p id="log-status" class="muted" role="status"></p>
+      <ol id="log-lines" class="lines" lang="en" tabindex="0" aria-label="Technical log"></ol>
     </section>
   </main>
 </div>

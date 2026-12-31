@@ -1,18 +1,28 @@
-const MAX_ENTRIES = 200;
+const MAX_ENTRIES = 100;
+const SAME_SEARCH = 15_000;
 
 /** Ultime ricerche, solo in memoria: si perdono al riavvio e non contengono link né credenziali. */
 export class History {
   #entries = [];
 
   /**
-   * @param {object} search `source`, `path`, `ms`, `videos` (quanti) ed `error`, se non è riuscita
-   * @param {Promise<object|null>} [title] dati TMDB già chiesti da una fonte: danno il nome da mostrare
+   * Apre la voce di una fonte. Plugin e Prova titolo chiedono una fonte alla volta: le richieste vicine
+   * per lo stesso titolo stanno nella stessa ricerca, finché una fonte non si ripete.
+   * @param {object} origin `via` ('addon', 'plugin' o 'test') e `link`, il nome del link personale
+   * @returns {{entry: object, step: object}} da completare quando la fonte risponde
    */
-  add({ season, episode, ...search }, title) {
-    const entry = { at: new Date().toISOString(), title: null, ...(season !== undefined && { season, episode }), ...search };
-    title?.then((known) => { entry.title = known?.name || null; }, () => {});
-    this.#entries.push(entry);
-    if (this.#entries.length > MAX_ENTRIES) this.#entries.shift();
+  begin({ path, season, episode }, { via, link }, source) {
+    const now = Date.now();
+    let entry = this.#entries.findLast((known) => known.path === path && known.via === via && known.link === link
+      && now - Date.parse(known.at) < SAME_SEARCH && !known.sources.some((step) => step.source === source));
+    if (!entry) {
+      entry = { at: new Date(now).toISOString(), title: null, path, season, episode, via, link, sources: [] };
+      this.#entries.push(entry);
+      if (this.#entries.length > MAX_ENTRIES) this.#entries.shift();
+    }
+    const step = { source, videos: [] };
+    entry.sources.push(step);
+    return { entry, step };
   }
 
   /** Dalla più recente. */

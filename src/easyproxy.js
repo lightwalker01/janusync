@@ -1,4 +1,5 @@
 import { createCipheriv, createHash, randomBytes } from 'node:crypto';
+import { elapsed, Journal } from './journal.js';
 import { mapUrls } from './lib/hls.js';
 import { say } from './lib/i18n.js';
 import { SourceError } from './net/client.js';
@@ -19,16 +20,18 @@ export class EasyProxy {
   #key;
   #password;
   #fetch;
+  #journal;
 
   /**
    * Gli indirizzi li sceglie l'utente: possono essere nella rete di casa. `fetch` si cambia solo nei test.
    * @param {object} options `url` finisce nei link per i player, `internal` serve alle richieste di questo server
    */
-  constructor({ url, internal = url, password, fetch = globalThis.fetch }) {
+  constructor({ url, internal = url, password, fetch = globalThis.fetch, journal = new Journal() }) {
     this.#base = trim(url);
     this.#internal = trim(internal);
     this.#password = password;
     this.#fetch = fetch;
+    this.#journal = journal;
     this.#key = createHash('sha256').update(PURPOSE + password).digest();
   }
 
@@ -84,6 +87,8 @@ export class EasyProxy {
    * @throws {SourceError} con un messaggio leggibile, che non contiene la password
    */
   async #ask(path, what, { signal, body, missing }) {
+    const started = performance.now();
+    const report = (level, outcome) => this.#journal[level](`EasyProxy, ${what}: ${outcome}, ${elapsed(started)}`);
     let response;
     let answer;
     try {
@@ -93,8 +98,11 @@ export class EasyProxy {
       });
       answer = await response.text();
     } catch (error) {
-      throw new SourceError(say`EasyProxy is not responding: ${signal.aborted ? say`timed out` : error.cause?.code || error.message}`);
+      const reason = signal.aborted ? say`timed out` : error.cause?.code || error.message;
+      report('warning', reason);
+      throw new SourceError(say`EasyProxy is not responding: ${reason}`);
     }
+    report(response.status === 200 ? 'info' : 'warning', `HTTP ${[response.status, response.status !== 200 && EasyProxy.#reason(answer)].filter(Boolean).join(' ')}`);
     if (response.status === 401) throw new SourceError(say`EasyProxy: wrong password`);
     if (response.status === 404 && missing?.test(answer)) return null;
     if (response.status !== 200) {

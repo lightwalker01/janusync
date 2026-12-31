@@ -75,6 +75,9 @@ export class Config {
   /** Salva una credenziale, o la toglie se manca `values`. */
   setCredential(id, values) { return this.#change(() => ({ credentials: this.#credentials.changed(id, values) })); }
 
+  /** Tutto ciò che non deve comparire nel log tecnico. */
+  secrets() { return [this.password, this.#password, ...this.keys.map(({ value }) => value), ...this.#credentials.secrets()]; }
+
   save() { return this.#change(() => ({})); }
 
   /**
@@ -96,7 +99,7 @@ export class Config {
     });
   }
 
-  /** Lingua della pagina, dei risultati nelle app e del registro. */
+  /** Lingua della pagina, dei risultati nelle app e dei messaggi. */
   speak(language) {
     return this.#change(() => {
       if (!Object.hasOwn(LANGUAGES, language)) throw new SettingsError(say`language not available`);
@@ -146,8 +149,9 @@ export class Config {
 
   hasPassword(value) { return timingSafeEqual(digest(value), digest(this.password)); }
 
-  hasKey(value) {
+  /** @returns {object|null} il link personale con questa chiave */
+  findKey(value) {
     const wanted = digest(value);
-    return this.keys.reduce((found, key) => timingSafeEqual(digest(key.value), wanted) || found, false);
+    return this.keys.reduce((found, key) => (timingSafeEqual(digest(key.value), wanted) ? key : found), null);
   }
 }

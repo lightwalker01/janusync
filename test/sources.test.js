@@ -60,7 +60,7 @@ test('Altadefinizione: un file per server, solo se risponde, con dimensione e bi
 });
 
 test('Altadefinizione: accesso scaduto o verifica richiesta sono errori, non elenchi vuoti', async () => {
-  for (const [answer, expected] of [[{ status: 401, headers: {}, text: '' }, /HTTP 401/], [json({ gate: 'captcha' }), /chiede una verifica/]]) {
+  for (const [answer, expected] of [[{ status: 401, headers: {}, text: '' }, /HTTP 401/], [json({ gate: 'captcha' }), /asks for a verification/]]) {
     const { videos, log } = await find('altadefinizione', film(), { sites: { 'altadefinizionestreaming.org': () => answer } });
     assert.deepEqual(videos, []);
     assert.match(log[0], expected);
@@ -77,7 +77,7 @@ test('Guardoserie: film da Loadm; video rimosso; titolo assente', async () => {
   for (const query of [episode('1396', 1, 2), film('637')]) {
     const { videos, log } = await find('guardoserie', query);
     assert.deepEqual(videos, []);
-    assert.match(log[0], /non trovato/);
+    assert.match(log[0], /not found/);
   }
 });
 
@@ -128,7 +128,7 @@ test('RaiPlay: sottotitoli ufficiali, solo dai siti Rai', async () => {
 
 test('RaiPlay: il blocco fuori dall\'Italia è riconosciuto', async () => {
   const blocked = () => json({ video: ['https://mediapolis.rai.it/video_no_available.mp4'] });
-  assert.match((await find('raiplay', film(), { sites: { 'mediapolis.rai.it': blocked } })).log[0], /non disponibile da questo paese/);
+  assert.match((await find('raiplay', film(), { sites: { 'mediapolis.rai.it': blocked } })).log[0], /not available from this country/);
 });
 
 test('RaiPlay: episodio per numero, titolo, data e ordine; mai quelli protetti', async () => {
@@ -156,7 +156,7 @@ test('nessuna fonte contatta server diversi dai propri', async () => {
   for (const id of ['vixsrc', 'altadefinizione', 'guardoserie', 'raiplay']) {
     for (const query of [film(), film('999'), episode('1396', 1, 1), episode('4242', 2, 1)]) {
       const { net, log } = await find(id, query); // il sito simulato rifiuta gli host sconosciuti
-      assert.doesNotMatch(log.join(), /inattesa|interno/);
+      assert.doesNotMatch(log.join(), /inattesa|\n\s+at /);
       assert.ok(net.calls.length <= 10, `${id} ${query.path}: ${net.calls.length} richieste`);
     }
   }
@@ -166,7 +166,7 @@ test('un sito irraggiungibile è un errore, una pagina assente no', async () => 
   const down = () => { throw Object.assign(new Error('x'), { code: 'ECONNREFUSED' }); };
   for (const [id, host] of [['vixsrc', 'vixsrc.to'], ['guardoserie', 'guardoseries.autos'], ['raiplay', 'www.raiplay.it']]) {
     assert.match((await find(id, film(), { sites: { [host]: down } })).log[0], /ECONNREFUSED/);
-    assert.match((await find(id, film(), { sites: { [host]: () => missing } })).log[0], /non trovato/);
+    assert.match((await find(id, film(), { sites: { [host]: () => missing } })).log[0], /not found/);
   }
 });
 

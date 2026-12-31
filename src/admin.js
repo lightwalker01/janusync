@@ -25,7 +25,7 @@ const file = (name, type) => ({ status: 200, type, body: readFileSync(new URL(`w
 const font = (name) => ({ ...file(`fonts/${name}.woff2`, 'font/woff2'), headers: { 'Cache-Control': 'max-age=604800' } });
 const FILES = new Map([
   ['/', file('index.html', 'text/html; charset=utf-8')],
-  ...['page', 'api', 'dom', 'status', 'title', 'device', 'prepare', 'settings', 'links', 'credentials', 'log'].map((name) => [`/web/${name}.js`, file(`${name}.js`, 'text/javascript; charset=utf-8')]),
+  ...['page', 'api', 'dom', 'status', 'title', 'device', 'prepare', 'settings', 'links', 'credentials', 'searches', 'log', 'copy'].map((name) => [`/web/${name}.js`, file(`${name}.js`, 'text/javascript; charset=utf-8')]),
   // Lo stesso codice del server.
   ...['hls', 'i18n', 'it'].map((name) => [`/web/${name}.js`, file(`../lib/${name}.js`, 'text/javascript; charset=utf-8')]),
   ['/web/style.css', file('style.css', 'text/css; charset=utf-8')],
@@ -37,17 +37,19 @@ const FILES = new Map([
 
 const json = (data, status = 200, headers = {}) => ({ status, type: 'application/json; charset=utf-8', data, headers });
 
-/** Pagina di stato, aperta a tutti, e amministrazione con password: prova di un titolo, fonti, link, credenziali e registro. */
+/** Pagina di stato, aperta a tutti, e amministrazione con password: prova di un titolo, fonti, link, credenziali, ultime ricerche e log. */
 export class Admin {
   #config;
+  #journal;
   #search;
   #status;
   #tmdb;
   #sessions = new TtlCache({ ttl: 12 * HOUR, max: 20 });
   #failures = { count: 0, until: 0 };
 
-  constructor({ config, search, status, tmdb }) {
+  constructor({ config, journal, search, status, tmdb }) {
     this.#config = config;
+    this.#journal = journal;
     this.#search = search;
     this.#status = status;
     this.#tmdb = tmdb;
@@ -64,20 +66,25 @@ export class Admin {
     if (!this.#sessions.get(Admin.#token(headers))) return json({ error: say`please log in` }, 401);
     if (path === '/api/logout' && method === 'POST') return this.#logout(headers);
     if (path.startsWith('/api/prepare/') && (method === 'GET' || method === 'POST')) return this.#prepare(path.split('/').slice(3), method === 'POST');
-    if (method === 'PUT' && path === '/api/settings') return this.#change(request, origin, (body) => this.#config.update(body));
-    if (method === 'PUT' && path === '/api/language') return this.#change(request, origin, ({ language }) => this.#config.speak(language));
-    if (method === 'POST' && path === '/api/keys') return this.#change(request, origin, ({ name }) => this.#config.addKey(name));
-    if (method === 'DELETE' && path.startsWith('/api/keys/')) return this.#change(request, origin, () => this.#config.removeKey(path.slice('/api/keys/'.length)));
+    if (method === 'PUT' && path === '/api/settings') return this.#change(request, origin, (body) => this.#config.update(body), () => `sources, active now: ${this.#search.active().map(({ name }) => name).join(', ') || 'none'}`);
+    if (method === 'PUT' && path === '/api/language') return this.#change(request, origin, ({ language }) => this.#config.speak(language), () => `language ${this.#config.language}`);
+    if (method === 'POST' && path === '/api/keys') return this.#change(request, origin, ({ name }) => this.#config.addKey(name), () => `new link "${this.#config.keys.at(-1).name}"`);
+    if (method === 'DELETE' && path.startsWith('/api/keys/')) {
+      const id = path.slice('/api/keys/'.length);
+      const name = this.#config.keys.find((key) => key.id === id)?.name;
+      return this.#change(request, origin, () => this.#config.removeKey(id), () => `link "${name}" revoked`);
+    }
     if (path.startsWith('/api/credentials/') && (method === 'PUT' || method === 'DELETE')) {
       const id = path.slice('/api/credentials/'.length);
-      return this.#change(request, origin, (body) => this.#config.setCredential(id, method === 'PUT' ? body : undefined));
+      return this.#change(request, origin, (body) => this.#config.setCredential(id, method === 'PUT' ? body : undefined), () => `${id} credentials ${method === 'PUT' ? 'saved' : 'removed'}`);
     }
     if (method !== 'GET') return json({ error: say`method not allowed` }, 405);
 
     const base = `${origin}/${this.#config.keys[0].value}`;
     if (path === '/api/state') return json(this.#state(origin));
     if (path === '/api/checks') return json(await this.#status.checks());
-    if (path === '/api/log') return json({ searches: this.#search.history.list() });
+    if (path === '/api/searches') return json({ searches: this.#searches() });
+    if (path === '/api/log') return json({ lines: this.#journal.list(Number(new URL(url, 'http://x').searchParams.get('after')) || 0) });
     if (path === '/api/titles') return this.#titles(new URL(url, 'http://x').searchParams.get('q')?.trim());
     if (path.startsWith('/api/test/')) return this.#test(path.split('/').slice(3), base);
     return json({ error: say`not found` }, 404);
@@ -96,9 +103,11 @@ export class Admin {
     const { password } = await Admin.#body(request);
     if (!this.#config.hasPassword(password)) {
       this.#failures.count++;
+      this.#journal.warning(`Login refused: wrong password, from ${request.socket.remoteAddress}${this.#failures.count === MAX_FAILURES ? '. Too many attempts: logins paused' : ''}`);
       return json({ error: say`Wrong password.` }, 401);
     }
     this.#failures.count = 0;
+    this.#journal.info(`Login from ${request.socket.remoteAddress}`);
     const token = randomBytes(32).toString('hex');
     this.#sessions.set(token, true);
     const secure = origin.startsWith('https:') ? '; Secure' : '';
@@ -133,17 +142,27 @@ export class Admin {
     };
   }
 
-  async #change(request, origin, change) {
+  /** Ultime ricerche, con i video descritti come nelle app. */
+  #searches() {
+    const { language } = this.#config;
+    return this.#search.history.list().map(({ sources, ...search }) => ({
+      ...search, sources: sources.map(({ videos, ...step }) => ({ ...step, videos: videos.map((video) => ({ name: heading({}, video, language), details: details(video, language) })) })),
+    }));
+  }
+
+  /** @param {() => string} describe cosa è cambiato, per il log */
+  async #change(request, origin, change, describe) {
     if (request.method !== 'DELETE' && !Admin.#isJson(request)) return json({ error: say`invalid request` }, 400);
     try {
       await change(await Admin.#body(request));
     } catch (error) {
       if (error instanceof SettingsError) return json({ error: error.text }, 400);
-      console.error('Settings not saved:', error.message);
+      this.#journal.error(`Settings not saved: ${error.message}`);
       return json({ error: say`Settings not saved: the data folder is not writable.` }, 500);
     }
     this.#search.refresh();
     this.#status.refresh();
+    this.#journal.info(`Settings: ${describe()}`);
     return json(this.#state(origin));
   }
 
@@ -185,7 +204,7 @@ export class Admin {
     const asked = this.#requested(parts);
     if (!asked) return json({ error: say`invalid request` }, 400);
     const { id, query, source } = asked;
-    const { ms, error, notes, videos } = await this.#search.test(id, query);
+    const { ms, error, notes, videos } = await this.#search.test(id, query, { via: 'test' });
     return json({
       ms, error, notes,
       videos: videos.map(({ video, checks }) => ({

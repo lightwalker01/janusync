@@ -1,21 +1,51 @@
-import { element, language, seconds, status, tr } from './dom.js';
-import { say } from './i18n.js';
+import { api } from './api.js';
+import { copyButton } from './copy.js';
+import { $, element, language, tr } from './dom.js';
+import { say, textOf } from './i18n.js';
 
-const two = (number) => String(number).padStart(2, '0');
+const EVERY = 3000;
+const MAX_LINES = 1000;
+const LEVELS = ['info', 'warning', 'error'];
+const lines = [];
+let timer;
 
-/** Le ultime ricerche in tabella, una riga per fonte. */
-export function searchTable(searches) {
-  if (!searches.length) return element('p', { className: 'muted', textContent: say`No searches yet: open a title in the app, or use Try a title.` });
-  const head = [say`Time`, say`Title`, say`Source`, say`Result`].map((textContent) => element('th', { scope: 'col', textContent }));
-  return element('table', {}, element('thead', {}, element('tr', {}, ...head)), element('tbody', {}, ...searches.map(row)));
+/** Aggiorna il log tecnico finché la sua sezione è aperta. */
+export function watchLog(open) {
+  clearInterval(timer);
+  if (!open) return;
+  timer = setInterval(() => { if (!document.hidden) read(); }, EVERY);
+  read();
 }
 
-function row({ at, title, path, season, episode, source, ms, videos, error }) {
-  const time = new Date(at);
-  const today = time.toDateString() === new Date().toDateString();
-  const when = time.toLocaleString(language, { hour: '2-digit', minute: '2-digit', ...(!today && { day: 'numeric', month: 'short' }) });
-  const name = [title ?? path, season !== undefined && title && `${season}x${two(episode)}`].filter(Boolean).join(' ');
-  const found = error ?? (videos === 1 ? say`1 video` : videos ? say`${videos} videos` : say`Not found`);
-  return element('tr', {}, element('td', { textContent: when }), element('th', { scope: 'row', textContent: name }), element('td', { textContent: source }),
-    element('td', {}, status(error ? 'error' : videos ? 'ok' : '', `${tr(found)}, ${seconds(ms)}`)));
+async function read() {
+  try {
+    const { lines: fresh } = await api(`log?after=${lines.at(-1)?.id ?? 0}`);
+    lines.push(...fresh.filter(({ id }) => id > (lines.at(-1)?.id ?? 0)));
+    lines.splice(0, lines.length - MAX_LINES);
+    draw(fresh.length > 0);
+  } catch (error) {
+    $('log-status').textContent = tr(textOf(error));
+  }
 }
+
+function shown() {
+  const { level, text } = $('log-filter').elements;
+  const wanted = text.value.trim().toLowerCase();
+  return lines.filter((line) => LEVELS.indexOf(line.level) >= LEVELS.indexOf(level.value) && line.text.toLowerCase().includes(wanted));
+}
+
+/** Le righe nuove arrivano in fondo. Chi sta leggendo più in alto non viene spostato. */
+function draw(changed) {
+  const list = $('log-lines');
+  const visible = shown();
+  $('log-status').textContent = tr(say`Lines shown: ${visible.length} of ${lines.length}`);
+  if (!changed) return;
+  const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  list.replaceChildren(...visible.map(({ at, level, text }) => element('li', { className: level },
+    element('time', { textContent: new Date(at).toLocaleTimeString(language), title: at }), level !== 'info' && element('b', { textContent: level }), element('span', { textContent: text }))));
+  if (atEnd) list.scrollTop = list.scrollHeight;
+}
+
+$('log-filter').oninput = () => draw(true);
+$('log-filter').onsubmit = (event) => event.preventDefault();
+$('log-filter').append(copyButton(say`Copy all`, () => shown().map(({ at, level, text }) => `${at} ${level} ${text}`).join('\n')));

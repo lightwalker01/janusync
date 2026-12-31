@@ -1,8 +1,8 @@
 import { api } from './api.js';
+import { copyButton } from './copy.js';
 import { deviceTest } from './device.js';
 import { $, element, seconds, status, tr } from './dom.js';
 import { say, textOf } from './i18n.js';
-import { copyButton } from './links.js';
 import { prepareTitle } from './prepare.js';
 
 let latest = 0; // le risposte di una prova superata si ignorano
@@ -31,6 +31,15 @@ export function titleTest(sources) {
       if (run === latest) $('search-status').textContent = tr(textOf(error));
     }
   };
+}
+
+/** Ripete una delle ultime ricerche. */
+export function retryTitle({ name, path }, sources) {
+  $('search-form').reset();
+  $('episode-form').hidden = true;
+  $('found').replaceChildren();
+  $('search-status').textContent = name;
+  tryAll(path, sources);
 }
 
 function choose(title, button, sources) {

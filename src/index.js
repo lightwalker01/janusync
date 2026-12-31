@@ -1,6 +1,7 @@
 import { ABOUT, App } from './app.js';
 import { Config } from './config.js';
 import { installLinks } from './formats/links.js';
+import { Journal, logged } from './journal.js';
 import { say, translate } from './lib/i18n.js';
 import { Transport } from './net/transport.js';
 import { Search } from './search.js';
@@ -21,17 +22,20 @@ if (process.argv[2] === 'links') {
   }
   console.log(`\n${tell(say`Administration page`)}: ${base}/\n  Password: ${config.password}`);
 } else {
-  const transport = new Transport();
+  const journal = new Journal({ secrets: () => config.secrets() });
+  const network = new Transport();
+  const transport = logged(network, journal);
   const tmdb = new Tmdb({ config, transport });
-  const search = new Search({ sources: SOURCES, config, tmdb, transport, log: console.log });
-  const { server } = new App({ config, search, tmdb, publicUrl: JANUSYNC_URL });
+  const search = new Search({ sources: SOURCES, config, tmdb, transport, journal });
+  const { server } = new App({ config, search, tmdb, journal, publicUrl: JANUSYNC_URL });
+  process.on('warning', ({ stack }) => journal.warning(stack));
 
   server.listen(Number(JANUSYNC_PORT), () => {
-    console.log(tell(say`JanuSync ${ABOUT.version} listening on port ${JANUSYNC_PORT}. Active sources: ${search.active().map(({ name }) => name).join(', ')}`));
-    if (!tmdb.hasKey) console.warn(tell(say`The TMDB key is missing: add it from the page. Until then only VixSrc can answer.`));
+    journal.info(`JanuSync ${ABOUT.version} listening on port ${JANUSYNC_PORT}, Node ${process.version}. Active sources: ${search.active().map(({ name }) => name).join(', ')}`);
+    if (!tmdb.hasKey) journal.warning('The TMDB key is missing: add it from the page. Until then only VixSrc can answer.');
   });
   const stop = () => {
-    transport.close();
+    network.close();
     server.close(() => process.exit(0));
     server.closeAllConnections();
   };

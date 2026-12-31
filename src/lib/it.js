@@ -36,7 +36,6 @@ export const italian = {
   'Install links': 'Link di installazione',
   'Credentials': 'Credenziali',
   'Monitoring': 'Controllo',
-  'Log': 'Registro',
   'Language': 'Lingua',
   'Log out': 'Esci',
 
@@ -180,14 +179,28 @@ export const italian = {
   'this is not a TMDB key: it has 32 characters, letters from a to f and digits': 'non è una chiave TMDB: ha 32 caratteri, lettere dalla a alla f e cifre',
   'enter the cookie as {0}': 'scrivi il cookie come {0}',
 
-  // Registro
-  'The latest 200 searches, without links or credentials. It empties when the server restarts.': 'Le ultime 200 ricerche, senza link né credenziali. Si svuota al riavvio del server.',
+  // Ultime ricerche e log tecnico
   'Refresh': 'Aggiorna',
+  'Latest searches': 'Ultime ricerche',
+  'The latest 100, without links or credentials. They are lost when the server restarts.': 'Le ultime 100, senza link né credenziali. Si perdono al riavvio del server.',
+  'Addon': 'Addon',
+  'Plugin': 'Plugin',
+  'Try again': 'Riprova',
+  'Try {0} again': 'Riprova {0}',
+  '1 source with an error': '1 fonte con errore',
+  '{0} sources with errors': '{0} fonti con errori',
+  'already in memory': 'già in memoria',
+  'Technical log': 'Log tecnico',
+  'What the server is doing, in English and without passwords, keys or full addresses. It updates by itself and keeps the latest 1000 lines, until a restart.': 'Ciò che fa il server, in inglese e senza password, chiavi o indirizzi completi. Si aggiorna da solo e conserva le ultime 1000 righe, fino al riavvio.',
+  'Show': 'Mostra',
+  'Everything': 'Tutto',
+  'Warnings and errors': 'Avvisi ed errori',
+  'Errors only': 'Solo errori',
+  'Containing': 'Che contengono',
+  'Lines shown: {0} of {1}': 'Righe mostrate: {0} su {1}',
+  'Copy all': 'Copia tutto',
+  'Copy not allowed by the browser': 'Copia non ammessa dal browser',
   'No searches yet: open a title in the app, or use Try a title.': 'Ancora nessuna ricerca: apri un titolo nell\'app, o usa Prova titolo.',
-  'Time': 'Ora',
-  'Title': 'Titolo',
-  'Source': 'Fonte',
-  'Result': 'Esito',
   '1 video': '1 video',
   '{0} videos': '{0} video',
 
@@ -249,13 +262,9 @@ export const italian = {
   'invalid request': 'richiesta non valida',
   'invalid Host header': 'intestazione Host non valida',
   'internal error': 'errore interno',
-  'internal error, {0}': 'errore interno, {0}',
-  'internal error, details are in the server log': 'errore interno, i dettagli sono nel registro',
+  'internal error, details are in the technical log': 'errore interno, i dettagli sono nel log tecnico',
 
   // Terminale
-  'videos: {0}': 'video: {0}',
-  'JanuSync {0} listening on port {1}. Active sources: {2}': 'JanuSync {0} in ascolto sulla porta {1}. Fonti attive: {2}',
-  'The TMDB key is missing: add it from the page. Until then only VixSrc can answer.': 'Manca la chiave TMDB: aggiungila dalla pagina. Fino ad allora risponde solo VixSrc.',
   'full Nuvio': 'Nuvio completo',
   'Administration page': 'Pagina di amministrazione',
 };

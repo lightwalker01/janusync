@@ -64,6 +64,13 @@ export class Credentials {
     this.saved = saved;
   }
 
+  /** Valori da non scrivere mai in un log, compreso il solo contenuto dei cookie. */
+  secrets() {
+    const cookie = this.get('altadefinizione');
+    const parts = cookie?.split(/;\s*/).map((part) => part.slice(part.indexOf('=') + 1)) ?? [];
+    return [this.get('easyproxy')?.password, this.get('tmdb'), cookie, ...parts].filter(Boolean);
+  }
+
   get(id) { return this.#outside[id] ?? this.saved[id] ?? null; }
 
   /** Ciò che si può mostrare: mai una password, una chiave o un cookie. */

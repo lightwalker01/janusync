@@ -8,6 +8,9 @@ const HOUR = 3_600_000;
 export class Preparation {
   #jobs = new TtlCache({ ttl: HOUR, max: 20 });
   #busy = false;
+  #journal;
+
+  constructor(journal) { this.#journal = journal; }
 
   get(key) { return this.#jobs.get(key) ?? null; }
 
@@ -20,11 +23,11 @@ export class Preparation {
     const job = { running: true, rows: steps.map(({ name }) => ({ name, state: 'waiting', text: say`waiting` })) };
     this.#jobs.set(key, job);
     this.#busy = true;
-    this.#run(job, steps).finally(() => { job.running = this.#busy = false; });
+    this.#run(key, job, steps).finally(() => { job.running = this.#busy = false; });
     return job;
   }
 
-  async #run(job, steps) {
+  async #run(key, job, steps) {
     for (const [index, { work }] of steps.entries()) {
       const row = job.rows[index];
       const started = performance.now();
@@ -32,10 +35,11 @@ export class Preparation {
       try {
         Object.assign(row, { state: 'ok', text: await work() });
       } catch (error) {
-        if (!(error instanceof SourceError)) console.error('Internal error:', error.stack);
-        Object.assign(row, { state: 'error', text: error instanceof SourceError ? error.text : say`internal error, details are in the server log` });
+        Object.assign(row, { state: 'error', text: error instanceof SourceError ? error.text : say`internal error, details are in the technical log` });
+        if (!(error instanceof SourceError)) this.#journal.error(`Internal error: ${error.stack}`);
       }
       row.seconds = Math.round((performance.now() - started) / 1000);
+      this.#journal[row.state === 'ok' ? 'info' : 'warning'](`Prepare ${key} ${row.name}: ${row.text}, ${row.seconds} s`);
     }
   }
 }

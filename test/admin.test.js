@@ -23,7 +23,7 @@ before(async () => {
 after(() => app.close());
 
 test('la pagina e i suoi file si aprono senza permessi per gli altri siti', async () => {
-  for (const [path, type] of [['', 'text/html'], ['web/page.js', 'text/javascript'], ['web/dom.js', 'text/javascript'], ['web/device.js', 'text/javascript'], ['web/prepare.js', 'text/javascript'], ['web/settings.js', 'text/javascript'], ['web/links.js', 'text/javascript'], ['web/api.js', 'text/javascript'], ['web/status.js', 'text/javascript'], ['web/title.js', 'text/javascript'], ['web/credentials.js', 'text/javascript'], ['web/log.js', 'text/javascript'], ['web/i18n.js', 'text/javascript'], ['web/it.js', 'text/javascript'], ['web/logo-large.svg', 'image/svg'], ['web/hls.js', 'text/javascript'], ['web/style.css', 'text/css'], ['web/logo.svg', 'image/svg'], ['web/fonts/text.woff2', 'font/woff2']]) {
+  for (const [path, type] of [['', 'text/html'], ['web/page.js', 'text/javascript'], ['web/dom.js', 'text/javascript'], ['web/device.js', 'text/javascript'], ['web/prepare.js', 'text/javascript'], ['web/settings.js', 'text/javascript'], ['web/links.js', 'text/javascript'], ['web/api.js', 'text/javascript'], ['web/status.js', 'text/javascript'], ['web/title.js', 'text/javascript'], ['web/credentials.js', 'text/javascript'], ['web/log.js', 'text/javascript'], ['web/searches.js', 'text/javascript'], ['web/copy.js', 'text/javascript'], ['web/i18n.js', 'text/javascript'], ['web/it.js', 'text/javascript'], ['web/logo-large.svg', 'image/svg'], ['web/hls.js', 'text/javascript'], ['web/style.css', 'text/css'], ['web/logo.svg', 'image/svg'], ['web/fonts/text.woff2', 'font/woff2']]) {
     const response = await fetch(`${app.root}/${path}`);
     assert.ok(response.ok && response.headers.get('content-type').startsWith(type), path);
     assert.equal(response.headers.get('access-control-allow-origin'), null);
@@ -72,7 +72,7 @@ test('lingua: inglese all\'inizio, poi quella scelta, ovunque e anche dopo un ri
 });
 
 test('senza accesso non si vede nulla, neanche con la chiave dei link', async () => {
-  for (const path of ['state', 'checks', 'log', 'titles?q=a', 'test/vixsrc/movie/27205', 'altro']) {
+  for (const path of ['state', 'checks', 'searches', 'log', 'titles?q=a', 'test/vixsrc/movie/27205', 'altro']) {
     for (const session of ['', 'janusync=', `janusync=${'0'.repeat(64)}`, `janusync=${KEY}`]) {
       const { status, data } = await api(path, app, session);
       assert.deepEqual([status, data], [401, { error: 'accesso richiesto' }], path);
@@ -282,19 +282,54 @@ test('credenziali: il motivo di un rifiuto lo vede solo chi entra', async () => 
   await other.end();
 });
 
-test('registro: le ultime ricerche con titolo, esito e tempi, senza link', async () => {
+test('ultime ricerche: una riga per titolo, con chi la chiede e cosa risponde ogni fonte', async () => {
   const other = await editable({ sites: { 'vixsrc.to': () => ({ status: 403, headers: {}, text: '' }) } });
+  const list = async () => (await other.send('GET', 'searches')).data.searches;
   await fetch(`${other.base}/stream/movie/tt1375666.json`);
-  const { searches } = (await other.send('GET', 'log')).data;
-  assert.deepEqual(searches.map(({ source }) => source).sort(), ['Altadefinizione', 'Guardoserie', 'RaiPlay', 'VixSrc']);
-  assert.ok(searches.every(({ title, at, ms }) => title === 'Inception' && Date.parse(at) && ms >= 0));
-  const refused = searches.find(({ source }) => source === 'VixSrc');
-  assert.deepEqual([refused.videos, refused.error], [0, 'vixsrc.to: HTTP 403']);
-  assert.ok(searches.find(({ source }) => source === 'Guardoserie').videos > 0);
-  assert.ok(!JSON.stringify(searches).includes('https://'));
-  for (let id = 1; id <= 60; id++) await other.search.all(film(String(id)), 5000);
-  const { searches: full } = (await other.send('GET', 'log')).data;
-  assert.deepEqual([full.length, full[0].path], [200, 'movie/60'], 'la più recente in cima, le più vecchie si perdono');
+  const [first] = await list();
+  assert.deepEqual([first.title, first.path, first.via, first.link], ['Inception', 'movie/tt1375666', 'addon', 'Prova']);
+  assert.deepEqual(first.sources.map(({ source }) => source), ['VixSrc', 'Altadefinizione', 'Guardoserie', 'RaiPlay']);
+  assert.deepEqual([first.sources[0].error, first.sources[0].videos], ['vixsrc.to: HTTP 403', []]);
+  const [video] = first.sources[2].videos;
+  assert.match(`${video.name} ${video.details}`, /^\d+p .*Audio ITA/s);
+  assert.ok(first.sources.every(({ ms, cached }) => ms >= 0 && cached === false));
+
+  await fetch(`${other.base}/stream/movie/tt1375666.json`);
+  assert.deepEqual((await list())[0].sources.map(({ cached }) => cached), [false, true, true, true], 'ripetuta: solo la fonte in errore viene richiesta di nuovo');
+
+  // Il plugin e la pagina chiedono una fonte alla volta: resta una sola ricerca.
+  for (const id of ['vixsrc', 'raiplay']) await fetch(`${other.base}/nuvio/${id}/tv/1396/1/1.json`);
+  for (const id of ['guardoserie', 'raiplay']) await other.send('GET', `test/${id}/tv/1396/1/1`);
+  const [page, plugin, ...rest] = await list();
+  assert.deepEqual([page.via, page.link, page.sources.length, plugin.via, plugin.link, plugin.sources.length, rest.length], ['test', undefined, 2, 'plugin', 'Prova', 2, 2]);
+  assert.deepEqual([plugin.title, plugin.season, plugin.episode], ['Breaking Bad', 1, 1]);
+  assert.doesNotMatch(JSON.stringify(await list()), /https?:|sid=/);
+
+  for (let id = 1; id <= 110; id++) await other.search.all(film(String(id)), 5000, { via: 'addon', link: 'TV' });
+  assert.deepEqual([(await list()).length, (await list())[0].path], [100, 'movie/110'], 'la più recente in cima, le più vecchie si perdono');
+  await other.end();
+});
+
+test('log tecnico: racconta richieste, accessi, riproduzioni e modifiche, senza nulla di riservato', async () => {
+  const env = { ...ENV, JANUSYNC_ADS_COOKIE: 'sid=biscotto-riservato', JANUSYNC_EASYPROXY_URL: 'https://casa.example', JANUSYNC_EASYPROXY_PASSWORD: 'segreta-e-lunga' };
+  const other = await editable({ env, sites: { 'vixsrc.to': limitedVixsrc } });
+  const { streams } = await (await fetch(`${other.base}/stream/movie/27205.json`)).json();
+  for (const { url } of streams.filter(({ url }) => url.startsWith(other.base))) await fetch(url, { redirect: 'manual', headers: { 'user-agent': 'VLC/3.0' } });
+  await fetch(`${other.root}/${'b'.repeat(40)}/manifest.json`);
+  await login('sbagliata', other);
+  const { data } = await other.send('POST', 'keys', { name: 'TV' });
+  await other.send('DELETE', `keys/${data.keys[1].id}`);
+  const { lines } = (await other.send('GET', 'log')).data;
+  const text = lines.map((line) => `${line.level} ${line.text}`).join('\n');
+  for (const expected of [
+    /^info Login from /m, /^warning Login refused: wrong password/m, /^info GET api\.themoviedb\.org\/3\/movie\/27205: HTTP 200, \d+ ms$/m, /^info GET vixsrc\.to\/api\/movie\/27205: HTTP 200/m,
+    /^info EasyProxy, movy extractor: HTTP 200/m, /^info VixSrc movie\/27205: \d+ videos/m, /^info Search movie\/27205: \d+ videos from 5 sources/m,
+    /^info Play gandual movie\/27205 2160p-ita: sent to EasyProxy\. Link "Prova", VLC\/3\.0$/m, /^info Play vixsrc movie\/27205 \w+: playlist sent/m,
+    /^warning Refused a request with an unknown or revoked link$/m, /^info Settings: new link "TV"$/m, /^info Settings: link "TV" revoked$/m,
+  ]) assert.match(text, expected);
+  for (const secret of [ENV.TMDB_API_KEY, 'biscotto-riservato', 'segreta-e-lunga', KEY, PASSWORD, 'sbagliata', ...data.keys.map(({ links }) => links.addon.split('/').at(-2)), 'sx=', 'token']) assert.ok(!text.includes(secret), secret);
+  const { lines: fresh } = (await other.send('GET', `log?after=${lines.at(-2).id}`)).data;
+  assert.deepEqual(fresh.map(({ id }) => id), [lines.at(-1).id], 'la pagina chiede solo le righe nuove');
   await other.end();
 });
 

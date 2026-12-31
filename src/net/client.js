@@ -63,7 +63,7 @@ export class SourceClient {
       if (!allowed(host)) throw new SourceError(say`${host}: unexpected host`);
       let response;
       try {
-        response = await this.#transport.send({ url, method, headers: sent, body, headOnly, signal: this.#signal });
+        response = await this.#transport.send({ url, method, headers: sent, body, headOnly, signal: this.#signal, named: url.origin === this.site });
       } catch (error) {
         throw new SourceError(say`${host}: ${error.code === 'ABORT_ERR' ? say`timed out` : error.code || textOf(error)}`);
       }

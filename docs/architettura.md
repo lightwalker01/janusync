@@ -22,13 +22,14 @@ flowchart LR
 | `src/status.js` | Stato del server per chiunque apra la pagina |
 | `src/config.js` | Impostazioni in `config.json`: lettura, controllo e modifica |
 | `src/credentials.js` | EasyProxy, chiave TMDB e cookie: dalle variabili o dalla pagina, con i controlli |
-| `src/history.js` | Ultime ricerche, per la sezione Registro |
+| `src/history.js` | Ultime ricerche, con l'esito di ogni fonte |
+| `src/journal.js` | Log tecnico: terminale e pagina, senza valori riservati |
 | `src/query.js` | Titolo richiesto: tipo, ID, stagione, episodio |
-| `src/search.js` | Fonti in parallelo, tempi massimi, risultati condivisi, registro |
+| `src/search.js` | Fonti in parallelo, tempi massimi, risultati condivisi |
 | `src/easyproxy.js` | Tutto ciò che si chiede a EasyProxy: link cifrati, estrattori, misura della sincronia |
 | `src/preparation.js` | Lavori lunghi avviati dalla pagina e loro avanzamento |
 | `src/probe.js` | Apre un video dal server, come farebbero i diversi player |
-| `src/web/page.js` | Sezioni, accesso e salvataggi; `status.js`, `title.js`, `settings.js`, `links.js`, `credentials.js` e `log.js` disegnano ciascuno la propria |
+| `src/web/page.js` | Sezioni, accesso e salvataggi; `status.js`, `title.js`, `settings.js`, `links.js`, `credentials.js`, `searches.js` e `log.js` disegnano ciascuno la propria |
 | `src/web/device.js` | Apre un video dal dispositivo che mostra la pagina |
 | `src/tmdb.js` | Dati del titolo, letti una volta per tutte le fonti |
 | `src/sources/` | Una classe per fonte |
@@ -58,12 +59,13 @@ Le playlist non vengono conservate: `/play` ripete la ricerca, o usa quella dell
 HTML, CSS e JavaScript senza librerie, letti in memoria all'avvio. Caratteri Red Hat inclusi (licenza in `src/web/fonts/OFL.txt`): la pagina contatta altri siti solo con la prova sul dispositivo. Il codice arriva sempre e solo da JanuSync.
 
 - **Stato:** la vede chiunque, quindi contiene solo versione, tempo di attività, numero di fonti attive ed esito di EasyProxy e TMDB. Nomi delle fonti, indirizzi ed errori restano dietro la password. Gli altri servizi si interrogano al massimo una volta al minuto, e solo se qualcuno apre la pagina.
-- **Amministrazione:** ogni voce del menu è un indirizzo (`#titles`, `#sources`, `#links`, `#credentials`, `#log`), quindi si può ricaricare o salvare fra i preferiti. Se l'accesso manca o scade, la password si chiede nella pagina di stato e poi si arriva dove si voleva andare.
+- **Amministrazione:** ogni voce del menu è un indirizzo (`#titles`, `#sources`, `#links`, `#credentials`, `#searches`, `#log`), quindi si può ricaricare o salvare fra i preferiti. Se l'accesso manca o scade, la password si chiede nella pagina di stato e poi si arriva dove si voleva andare.
 - **Accesso:** password propria, distinta dalle chiavi dei link. Sessione di 12 ore in un cookie `HttpOnly` e `SameSite=Strict`; dopo 10 errori si attende fino a 10 minuti. Le risposte della pagina non sono leggibili da altri siti.
 - **Fonti:** accese o spente, ordine, sito e, per quelle legate all'IP, passaggio da EasyProxy. Ogni modifica si salva da sola con `PUT /api/settings`, che riceve l'elenco completo. Un sito deve essere un nome pubblico in HTTPS; se è quello predefinito non si salva, così segue gli aggiornamenti. Con `siteFixed = true` nella classe non si può cambiare.
 - **Link personali:** `POST /api/keys` ne crea uno, `DELETE /api/keys/<id>` lo revoca subito. Uno per dispositivo permette di revocarne uno solo; l'ultimo non si può togliere.
 - **Credenziali:** `PUT /api/credentials/<id>` salva o sostituisce, `DELETE` toglie; `<id>` è `easyproxy`, `tmdb` o `altadefinizione`. Valgono subito. Una variabile d'ambiente ha la precedenza: non si salva e dalla pagina non si cambia. I valori non tornano mai alla pagina, tranne gli indirizzi di EasyProxy; se un indirizzo cambia, la password va riscritta, altrimenti basterebbe indicare un altro server per leggerla. Il cookie invece segue l'indirizzo della sua fonte. `GET /api/checks` dice se EasyProxy e TMDB le accettano, e perché no.
-- **Registro:** `GET /api/log` dà le ultime 200 ricerche, una per fonte, con titolo, esito e tempo. Resta solo in memoria. Una ricerca ripetuta entro un minuto usa il risultato di prima e non aggiunge righe.
+- **Ultime ricerche:** `GET /api/searches` dà le ultime 100, con chi le ha chieste (addon, plugin o Prova titolo), il link personale e, per ogni fonte, tempo, errore e video. Plugin e pagina chiedono una fonte alla volta: le richieste per lo stesso titolo entro 15 secondi stanno nella stessa ricerca.
+- **Log tecnico:** `GET /api/log?after=<id>` dà le righe nuove, fra le ultime 1000: richieste ai siti, a TMDB e a EasyProxy, riproduzioni, accessi, modifiche ed errori. Sono le stesse del terminale. Di un indirizzo resta solo il server, più il percorso per il sito della fonte e TMDB. I valori riservati in uso si coprono comunque. Un video con link diretto non passa da JanuSync, quindi la sua riproduzione non compare.
 - **Salvataggio:** una modifica alla volta, prima sul file e poi in memoria. Se il file non si può scrivere non cambia nulla. Le richieste che modificano accettano solo JSON: un'altra pagina della stessa rete non può inviarlo.
 - **Prova titolo:** per ogni video apre playlist, chiave e primo pezzo di video e audio, in tre modi: con le intestazioni della fonte (Nuvio, app di Stremio), senza (VLC, Safari) e da un altro sito (Stremio Web). La prova parte dal server: un link valido solo per il suo IP risulta aperto anche se su un altro dispositivo non lo è. Se il video passa da EasyProxy, dal server si controlla solo che la fonte risponda; se unisce due fonti, si prova solo dal dispositivo.
 - **Prova su questo dispositivo:** il browser ripete gli stessi passaggi, poi avvia il video senza audio. Per VixSrc prova due playlist: A, quella con una sola qualità creata da JanuSync, e B, quella originale chiesta dal server. Se parte solo B, il difetto è nella nostra; se non parte nessuna, il link è probabilmente legato all'IP del server. Serve un browser che riproduce HLS da solo, come Safari. Se i video passano da EasyProxy, prova solo quel link; se un video unito non parte, prova anche il solo video e il solo audio italiano.
@@ -71,7 +73,7 @@ HTML, CSS e JavaScript senza librerie, letti in memoria all'avvio. Caratteri Red
 
 ## Lingue
 
-Inglese, predefinito, e italiano. La lingua è una sola per server: vale per la pagina, i risultati nelle app, i messaggi e il registro. Si sceglie dal menu (`PUT /api/language`) e si salva in `config.json`.
+Inglese, predefinito, e italiano. La lingua è una sola per server: vale per la pagina, i risultati nelle app e i messaggi. Il log tecnico è sempre in inglese. Si sceglie dal menu (`PUT /api/language`) e si salva in `config.json`.
 
 - La frase inglese scritta nel codice è anche la chiave: `` say`EasyProxy is not responding: ${reason}` ``. Le traduzioni sono in `src/lib/it.js`, usato dal server e dal browser; se ne manca una, compare l'inglese.
 - `say` non traduce: conserva frase e valori. La traduzione avviene quando si mostra, in `localize` per le risposte JSON e in `element` per la pagina. Così un risultato in memoria cambia lingua con il resto.
@@ -129,7 +131,7 @@ export class Esempio {
 }
 ```
 
-- `find` restituisce un elenco vuoto se il titolo non c'è. Se il sito rifiuta o cambia, lancia `SourceError` con una frase `say`: nel registro i due casi restano distinti.
+- `find` restituisce un elenco vuoto se il titolo non c'è. Se il sito rifiuta o cambia, lancia `SourceError` con una frase `say`: nel log i due casi restano distinti.
 - Campi di un video: `container`, `url` oppure `playlist` (testo), `quality`, `audio`; facoltativi `pair` (due fonti unite da EasyProxy, con `target`, il link a cui mandare il player), `headers`, `subtitles` (lingue), `subtitleFiles` (sottotitoli in file separati), `codecs`, `bitrate`, `size`, `player`, `note`.
 - Facoltativo: `original`, la playlist da cui è ricavata `playlist`, usata solo nelle prove. Il metodo `inspect(query, { http, title })` restituisce righe di testo da mostrare in "Prova titolo".
 - `ipBound = true` nella classe, se i link valgono solo per l'IP del server.
@@ -144,7 +146,7 @@ export class Esempio {
 - Solo HTTPS verso indirizzi pubblici. Il controllo avviene sull'indirizzo a cui ci si collega davvero, quindi un nome non può portare nella rete locale.
 - Una fonte legge pagine solo dal proprio sito e dagli host dichiarati, anche dopo un rimando. I link dei video, su host sempre diversi, si aprono solo in lettura e senza cookie.
 - Il codice delle fonti è parte del progetto: nessun file scaricato o eseguito al volo, neanche i player compressi.
-- Nel registro non finiscono password, chiavi, cookie o link.
+- Nel log tecnico non finiscono password, chiavi, cookie o indirizzi completi. Un messaggio nuovo passa da `Journal`, mai da `console`.
 
 ## Memoria e prestazioni
 
@@ -152,7 +154,8 @@ export class Esempio {
 | --- | --- | --- |
 | Risultati delle ricerche | 60 secondi | 100 |
 | Titoli TMDB | 6 ore | 200 |
-| Registro delle ricerche | Fino al riavvio | 200 |
+| Ultime ricerche | Fino al riavvio | 100 |
+| Righe del log tecnico | Fino al riavvio | 1000 |
 | Accessi alla pagina | 12 ore | 20 |
 | Esito di EasyProxy e TMDB | 60 secondi | 1 |
 | Connessioni inattive | 10 secondi | 4 per host |
