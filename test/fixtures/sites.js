@@ -192,7 +192,7 @@ export function fakeInternet(overrides = {}) {
     's9.loadm-cdn.example.net': () => m3u8(...variant(1920, 1080, 6000000, 'v.m3u8')),
     'mediapolis.rai.it': ({ searchParams }) => json({ ct: 'm3u8', video: [`https://streamcdn-rai.example.net/${searchParams.get('cont')}/master.m3u8?hdnea=x`] }),
     'streamcdn-rai.example.net': () => m3u8(...variant(1920, 1080, 5000000, 'v.m3u8')),
-    'altastreaming.duckdns.org': () => json({ sources: [
+    'altadefinizionestreaming.org': () => json({ sources: [
       { provider: 'cdn', url: 'https://edge-1.example.com/v.mp4', quality: '720p', priority: 2 },
       { provider: 'cdn', url: 'https://edge-2.example.com/v.mp4', quality: 'm1080p', priority: 1 },
       { provider: 'cdn', url: 'https://edge-2.example.com/copia.mp4', quality: '720p', priority: 3 },

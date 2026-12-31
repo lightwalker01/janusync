@@ -56,12 +56,12 @@ test('Altadefinizione: un file per server, solo se risponde, con dimensione e bi
   const { videos, net } = await find('altadefinizione', film());
   assert.deepEqual(videos.map(({ url, quality, size, bitrate }) => [url, quality, size, bitrate]), [['https://edge-2.example.com/v.mp4', '1080p', 1.8e9, 2e6]]);
   const cookies = net.calls.filter(({ headers }) => headers.cookie).map(({ host }) => host);
-  assert.deepEqual(cookies, ['altastreaming.duckdns.org'], 'il cookie va solo al suo sito');
+  assert.deepEqual(cookies, ['altadefinizionestreaming.org'], 'il cookie va solo al suo sito');
 });
 
 test('Altadefinizione: accesso scaduto o verifica richiesta sono errori, non elenchi vuoti', async () => {
   for (const [answer, expected] of [[{ status: 401, headers: {}, text: '' }, /HTTP 401/], [json({ gate: 'captcha' }), /chiede una verifica/]]) {
-    const { videos, log } = await find('altadefinizione', film(), { sites: { 'altastreaming.duckdns.org': () => answer } });
+    const { videos, log } = await find('altadefinizione', film(), { sites: { 'altadefinizionestreaming.org': () => answer } });
     assert.deepEqual(videos, []);
     assert.match(log[0], expected);
   }

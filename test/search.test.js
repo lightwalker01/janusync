@@ -52,7 +52,7 @@ test('il sito di una fonte si può cambiare dalle impostazioni', async () => {
 });
 
 test('il registro non contiene chiavi, cookie o link', async () => {
-  const { search, log } = setup({ sites: { 'altastreaming.duckdns.org': () => { throw new Error('giù'); } } });
+  const { search, log } = setup({ sites: { 'altadefinizionestreaming.org': () => { throw new Error('giù'); } } });
   await search.all(film(), 5000);
   assert.equal(log.length, 4);
   assert.doesNotMatch(log.join('\n'), /0123456789abcdef|sid=|https?:|token/);

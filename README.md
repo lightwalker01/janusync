@@ -48,6 +48,16 @@ Le variabili sono tutte facoltative. Chiave TMDB, cookie ed EasyProxy si possono
 | `JANUSYNC_EASYPROXY_INTERNAL_URL` | Facoltativo: indirizzo di EasyProxy per le richieste di JanuSync, se diverso da quello dei player, per esempio `http://easyproxy:7860` |
 | `JANUSYNC_PORT`, `JANUSYNC_DATA` | Porta (7979) e cartella dei dati |
 
+### Cookie di Altadefinizione
+
+Facoltativo: senza, la fonte resta spenta. Serve un browser da computer, per esempio Chrome.
+
+1. Entra nel sito con il tuo accesso. L'indirizzo in uso è in **Sources → Altadefinizione**.
+2. Premi F12 e apri **Applicazione → Cookie** (in Firefox **Archiviazione**), poi copia il valore di `sid`.
+3. In **Credentials** scrivi `sid=` seguito dal valore, e salva.
+
+Il cookie vale come una password: non condividerlo. Se la prova di un titolo risponde `HTTP 401`, è sbagliato o scaduto.
+
 ## Prova in Codespaces
 
 1. Dalla pagina del repository: **Code → Codespaces → New with options**, scegli il ramo e inserisci `TMDB_API_KEY` quando viene chiesta.
