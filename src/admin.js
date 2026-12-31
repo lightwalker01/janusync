@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { SettingsError } from './config.js';
+import { SettingsError } from './credentials.js';
 import { details, heading } from './formats/label.js';
 import { installLinks, videoLink } from './formats/links.js';
 import { TtlCache } from './lib/cache.js';
@@ -25,7 +25,7 @@ const file = (name, type) => ({ status: 200, type, body: readFileSync(new URL(`w
 const font = (name) => ({ ...file(`fonts/${name}.woff2`, 'font/woff2'), headers: { 'Cache-Control': 'max-age=604800' } });
 const FILES = new Map([
   ['/', file('index.html', 'text/html; charset=utf-8')],
-  ...['page', 'api', 'dom', 'status', 'title', 'device', 'prepare', 'settings', 'links'].map((name) => [`/web/${name}.js`, file(`${name}.js`, 'text/javascript; charset=utf-8')]),
+  ...['page', 'api', 'dom', 'status', 'title', 'device', 'prepare', 'settings', 'links', 'credentials', 'log'].map((name) => [`/web/${name}.js`, file(`${name}.js`, 'text/javascript; charset=utf-8')]),
   // Lo stesso codice del server.
   ...['hls', 'i18n', 'it'].map((name) => [`/web/${name}.js`, file(`../lib/${name}.js`, 'text/javascript; charset=utf-8')]),
   ['/web/style.css', file('style.css', 'text/css; charset=utf-8')],
@@ -37,7 +37,7 @@ const FILES = new Map([
 
 const json = (data, status = 200, headers = {}) => ({ status, type: 'application/json; charset=utf-8', data, headers });
 
-/** Pagina di stato, aperta a tutti, e amministrazione con password: fonti, link e prova di un titolo. */
+/** Pagina di stato, aperta a tutti, e amministrazione con password: prova di un titolo, fonti, link, credenziali e registro. */
 export class Admin {
   #config;
   #search;
@@ -68,10 +68,16 @@ export class Admin {
     if (method === 'PUT' && path === '/api/language') return this.#change(request, origin, ({ language }) => this.#config.speak(language));
     if (method === 'POST' && path === '/api/keys') return this.#change(request, origin, ({ name }) => this.#config.addKey(name));
     if (method === 'DELETE' && path.startsWith('/api/keys/')) return this.#change(request, origin, () => this.#config.removeKey(path.slice('/api/keys/'.length)));
+    if (path.startsWith('/api/credentials/') && (method === 'PUT' || method === 'DELETE')) {
+      const id = path.slice('/api/credentials/'.length);
+      return this.#change(request, origin, (body) => this.#config.setCredential(id, method === 'PUT' ? body : undefined));
+    }
     if (method !== 'GET') return json({ error: say`method not allowed` }, 405);
 
     const base = `${origin}/${this.#config.keys[0].value}`;
     if (path === '/api/state') return json(this.#state(origin));
+    if (path === '/api/checks') return json(await this.#status.checks());
+    if (path === '/api/log') return json({ searches: this.#search.history.list() });
     if (path === '/api/titles') return this.#titles(new URL(url, 'http://x').searchParams.get('q')?.trim());
     if (path.startsWith('/api/test/')) return this.#test(path.split('/').slice(3), base);
     return json({ error: say`not found` }, 404);
@@ -122,6 +128,7 @@ export class Admin {
       showOriginal: this.#config.showOriginal,
       language: this.#config.language,
       languages: LANGUAGES,
+      credentials: this.#config.credentialSummary(),
       keys: this.#config.keys.map(({ id, name, value }) => ({ id, name, links: installLinks(`${origin}/${value}`) })),
     };
   }
@@ -135,7 +142,8 @@ export class Admin {
       console.error('Settings not saved:', error.message);
       return json({ error: say`Settings not saved: the data folder is not writable.` }, 500);
     }
-    this.#search.forget();
+    this.#search.refresh();
+    this.#status.refresh();
     return json(this.#state(origin));
   }
 

@@ -7,6 +7,7 @@ services:
     ports:
       - "7979:7979"
     environment:
+      # Facoltative: chiave TMDB, cookie ed EasyProxy si possono anche inserire dalla pagina.
       TMDB_API_KEY: ${TMDB_API_KEY:-}
       # Password della pagina di amministrazione. Senza, la crea JanuSync: si legge con "node src/index.js links".
       JANUSYNC_PASSWORD: ${JANUSYNC_PASSWORD:-}

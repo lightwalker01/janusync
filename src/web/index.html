@@ -41,6 +41,9 @@
     <a href="#sources"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l8 4-8 4-8-4zM4 12l8 4 8-4M4 16l8 4 8-4"/></svg>Sources</a>
     <p>Connections</p>
     <a href="#links"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7L12 17"/></svg>Install links</a>
+    <a href="#credentials"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></svg>Credentials</a>
+    <p>Monitoring</p>
+    <a href="#log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Log</a>
     <div class="end">
       <label class="field">Language <select id="language"></select></label>
       <button id="logout" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></svg>Log out</button>
@@ -80,6 +83,16 @@
         </label>
         <button class="button primary">Create</button>
       </form>
+    </section>
+
+    <section id="credentials" hidden>
+      <div><h1 tabindex="-1">Credentials</h1><p class="muted">You can replace or remove them at any time, but saved values are never shown again. They are stored unencrypted in config.json, in the server's data folder: do not share that file.</p></div>
+      <div id="credential-list" class="list"></div>
+    </section>
+
+    <section id="log" class="wide" hidden>
+      <div class="card-head"><div><h1 tabindex="-1">Log</h1><p class="muted">The latest 200 searches, without links or credentials. It empties when the server restarts.</p></div><button id="log-refresh" class="button" type="button">Refresh</button></div>
+      <div id="searches"></div>
     </section>
   </main>
 </div>

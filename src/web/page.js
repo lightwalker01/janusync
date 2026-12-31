@@ -1,12 +1,14 @@
 import { api, send } from './api.js';
+import { credentialCards, showChecks } from './credentials.js';
 import { $, element, speak, status, tr } from './dom.js';
 import { say, textOf } from './i18n.js';
 import { keyCard } from './links.js';
+import { searchTable } from './log.js';
 import { sourceList } from './settings.js';
 import { serverStatus, title } from './status.js';
 import { titleTest } from './title.js';
 
-const SECTIONS = ['titles', 'sources', 'links'];
+const SECTIONS = ['titles', 'sources', 'links', 'credentials', 'log'];
 let current = null; // ultimo stato ricevuto dal server, solo dopo l'accesso
 let picked = ''; // fonte di cui si vede il dettaglio
 let saving = Promise.resolve();
@@ -28,6 +30,8 @@ async function route() {
   for (const link of $('nav').querySelectorAll('a')) link.ariaCurrent = link.hash === `#${section}` ? 'page' : null;
   scrollTo(0, 0);
   $(section).querySelector('h1').focus({ preventScroll: true });
+  if (section === 'credentials') readChecks();
+  if (section === 'log') readLog();
 }
 
 /** Chiede la password lì dove c'era il pulsante. L'indirizzo resta: dopo l'accesso si arriva dove si voleva andare. */
@@ -51,7 +55,7 @@ function toggleMenu(open) {
   $('menu').textContent = tr(open ? say`Close` : say`Menu`);
 }
 
-/** Disegna fonti e link. `focus` è il comando appena usato: ridisegnando non si perde il punto. */
+/** Disegna fonti, link e credenziali. `focus` è il comando appena usato: ridisegnando non si perde il punto. */
 function draw(state, focus) {
   current = state;
   $('language').replaceChildren(...Object.entries(state.languages).map(([value, name]) => element('option', { value, textContent: name, selected: value === state.language })));
@@ -65,7 +69,11 @@ function draw(state, focus) {
     save: (change, options) => save(() => send('settings', 'PUT', change(current)), options),
   }));
   $('keys').replaceChildren(...state.keys.map((key) => keyCard(key, state.keys.length === 1, (id) => save(() => send(`keys/${id}`, 'DELETE')))));
-  const again = focus && $('source-list').querySelector(`[data-key="${focus}"]`);
+  $('credential-list').replaceChildren(...credentialCards(state.credentials, async (id, values) => {
+    const saved = await save(() => send(`credentials/${id}`, values ? 'PUT' : 'DELETE', values), { focus: `${id}-edit`, keep: true });
+    if (saved) readChecks();
+  }));
+  const again = focus && document.querySelector(`[data-key="${focus}"]`);
   if (again) (again.disabled ? again.parentElement.querySelector(':enabled') : again)?.focus({ preventScroll: true });
 }
 
@@ -96,6 +104,25 @@ function report(state, text) {
   hiding = setTimeout(() => { $('report').hidden = true; }, state === 'ok' ? 2000 : 8000);
 }
 
+/** Chiede se EasyProxy e TMDB accettano le credenziali appena mostrate. */
+async function readChecks() {
+  const { credentials } = current;
+  try {
+    const checks = await api('checks');
+    if (current?.credentials === credentials) showChecks($('credential-list'), credentials, checks);
+  } catch (error) {
+    report('error', textOf(error));
+  }
+}
+
+async function readLog() {
+  try {
+    $('searches').replaceChildren(searchTable((await api('log')).searches));
+  } catch (error) {
+    report('error', textOf(error));
+  }
+}
+
 async function readStatus() {
   $('status').replaceChildren(...await api('status').then(serverStatus, (error) => [title('error', textOf(error))]));
 }
@@ -119,6 +146,8 @@ $('key-form').onsubmit = async (event) => {
   const form = event.target;
   if (await save(() => send('keys', 'POST', { name: form.elements.name.value }))) form.reset();
 };
+
+$('log-refresh').onclick = readLog;
 
 $('language').onchange = async ({ target }) => {
   if (await save(() => send('language', 'PUT', { language: target.value }))) location.reload();

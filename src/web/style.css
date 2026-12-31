@@ -99,10 +99,22 @@ b { font-weight: 500; }
 .switch:checked { border-color: var(--accent); background: var(--accent); }
 .switch:checked::before { background: var(--bg); transform: translateX(18px); }
 .icon { width: 40px; min-height: 44px; padding: 0; border: 0; background: none; font-size: 18px; }
+a { color: var(--accent); }
 .danger { border-color: var(--danger); color: var(--danger); }
 .button:disabled { opacity: .3; cursor: default; }
 .report { position: fixed; inset: auto 16px calc(16px + env(safe-area-inset-bottom)); width: fit-content; max-width: calc(100% - 32px); margin: 0 auto; padding: 12px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); box-shadow: 0 8px 24px #0008; }
 @media (prefers-reduced-motion: reduce) { .switch::before { transition: none; } }
+
+/* Credenziali e registro */
+.saved { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
+.saved > div { min-width: 0; overflow-wrap: anywhere; }
+table { width: 100%; border: 1px solid var(--line); border-radius: 12px; border-spacing: 0; }
+td, th { padding: 12px 16px; font-weight: 400; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+th[scope=row] { font-weight: 500; }
+thead th { font-size: 13px; color: var(--muted); }
+tbody :is(td, th) { border-top: 1px solid var(--line); }
+td:nth-child(-n+3):not(:nth-child(2)) { white-space: nowrap; }
+td:last-child { width: 45%; }
 
 /* Esito: forma, parola e colore, mai solo il colore. */
 .status { display: flex; align-items: center; gap: 8px; color: var(--muted); }
@@ -122,6 +134,14 @@ b { font-weight: 500; }
   .nav { position: static; height: auto; padding: 0 12px 20px; }
   .nav > img, .nav:not(.open), .nav.open ~ .work { display: none; }
   .work { padding: 24px 16px 88px; border-top: 1px solid var(--line); border-left: 0; }
+  thead { display: none; }
+  table, tbody { display: block; }
+  tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px; border-top: 1px solid var(--line); }
+  tr:first-child { border-top: 0; }
+  tbody :is(td, th) { padding: 0; border: 0; }
+  td:first-child { order: 1; color: var(--muted); }
+  td:nth-child(3) { order: 2; grid-column: 1 / -1; color: var(--muted); }
+  td:last-child { order: 3; grid-column: 1 / -1; width: auto; }
   .sources li { flex-wrap: wrap; gap: 4px 12px; padding: 12px; }
   .sources .status { display: none; }
   .sources .warning { display: flex; order: 1; flex-basis: 100%; padding-left: 58px; }

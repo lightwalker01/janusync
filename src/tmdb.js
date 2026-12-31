@@ -7,12 +7,12 @@ const TIMEOUT = 10_000;
 
 /** Dati del titolo da TMDB, letti una volta sola per tutte le fonti. */
 export class Tmdb {
-  #key;
+  #config;
   #transport;
   #titles = new TtlCache({ ttl: 6 * HOUR, max: 200 });
 
-  constructor({ key, transport }) {
-    this.#key = key;
+  constructor({ config, transport }) {
+    this.#config = config;
     this.#transport = transport;
   }
 
@@ -38,6 +38,11 @@ export class Tmdb {
   async check() { await this.#get('configuration', {}); }
 
   get hasKey() { return Boolean(this.#key); }
+
+  get #key() { return this.#config.credential('tmdb') ?? ''; }
+
+  /** Titolo già chiesto da una fonte. Non fa richieste. @returns {Promise<object|null>|undefined} */
+  known({ type, id, season }) { return this.#titles.get(`${type}/${id}/${season ?? ''}`); }
 
   async #fromImdb(id, isTv) {
     const found = await this.#get(`find/${id}`, { external_source: 'imdb_id' });

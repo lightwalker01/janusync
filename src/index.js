@@ -22,13 +22,13 @@ if (process.argv[2] === 'links') {
   console.log(`\n${tell(say`Administration page`)}: ${base}/\n  Password: ${config.password}`);
 } else {
   const transport = new Transport();
-  const tmdb = new Tmdb({ key: config.tmdbKey, transport });
+  const tmdb = new Tmdb({ config, transport });
   const search = new Search({ sources: SOURCES, config, tmdb, transport, log: console.log });
   const { server } = new App({ config, search, tmdb, publicUrl: JANUSYNC_URL });
 
   server.listen(Number(JANUSYNC_PORT), () => {
     console.log(tell(say`JanuSync ${ABOUT.version} listening on port ${JANUSYNC_PORT}. Active sources: ${search.active().map(({ name }) => name).join(', ')}`));
-    if (!config.tmdbKey) console.warn(tell(say`TMDB_API_KEY is missing: only VixSrc can answer.`));
+    if (!tmdb.hasKey) console.warn(tell(say`The TMDB key is missing: add it from the page. Until then only VixSrc can answer.`));
   });
   const stop = () => {
     transport.close();

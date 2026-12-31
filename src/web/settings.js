@@ -1,4 +1,4 @@
-import { element, status } from './dom.js';
+import { element, keyed, status } from './dom.js';
 import { say } from './i18n.js';
 
 /** Solo ciò che si può cambiare: il resto lo decide il server. */
@@ -48,17 +48,11 @@ function sourceDetail({ id, name, description, enabled, missing, site, usual, si
   return element('section', { className: 'card' },
     element('div', {}, element('h2', { textContent: name }), element('small', { textContent: description })),
     enabled && missing && status('warning', missing),
+    missing && element('a', { href: '#credentials', textContent: say`Go to Credentials` }),
     siteFixed ? element('p', { className: 'muted', textContent: say`EasyProxy knows the site, so it cannot be changed here. The video always goes through it.` })
       : siteForm(id, site, usual, (value) => edit({ site: value }, { focus: `${id}-site`, keep: true })),
     canRelay && switchRow(`${id}-relay`, say`Go through EasyProxy`, say`Needed away from home. When off, the video opens only on devices with the same public IP as the server.`, !direct,
       (value, focus) => edit({ direct: !value }, { focus })));
-}
-
-/** `key` ritrova il comando dopo che la pagina è stata ridisegnata. */
-function keyed(key, node, label) {
-  node.dataset.key = key;
-  if (label) node.ariaLabel = label;
-  return node;
 }
 
 function toggleSwitch(checked, change) {

@@ -21,10 +21,9 @@ export const italian = (data) => (data === undefined ? data : JSON.parse(localiz
 export function setup({ sites, env = ENV, file = '/non/usato', saved = {}, sources = SOURCES, extractor = easyProxy(), ...options } = {}) {
   const net = fakeInternet(sites);
   const config = new Config(file, { keys: [{ id: 'prova', name: 'Prova', value: KEY }], language: 'it', ...saved }, sources, env);
-  const tmdb = new Tmdb({ key: config.tmdbKey, transport: net });
+  const tmdb = new Tmdb({ config, transport: net });
   const log = [];
-  const easyproxy = config.easyproxy && new EasyProxy({ ...config.easyproxy, fetch: extractor });
-  const search = new Search({ easyproxy, sources, config, tmdb, transport: net, log: (line) => log.push(line), ...options });
+  const search = new Search({ connect: (options) => new EasyProxy({ ...options, fetch: extractor }), sources, config, tmdb, transport: net, log: (line) => log.push(line), ...options });
   return { net, config, tmdb, search, log };
 }
 

@@ -1,5 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import { EasyProxy } from './easyproxy.js';
+import { History } from './history.js';
 import { TtlCache } from './lib/cache.js';
 import { say, translate } from './lib/i18n.js';
 import { Preparation } from './preparation.js';
@@ -16,12 +17,14 @@ export class Search {
   #transport;
   #timeout;
   #saveTime; // perché EasyProxy archivi una misura appena fatta
+  #connect;
   #easyproxy;
   #log;
   #recent = new TtlCache(REUSE);
   #preparation = new Preparation();
+  history = new History();
 
-  constructor({ sources, config, tmdb, transport, easyproxy = config.easyproxy && new EasyProxy(config.easyproxy), timeout = 20_000, saveTime = 2000, log = () => {} }) {
+  constructor({ sources, config, tmdb, transport, connect = (options) => new EasyProxy(options), timeout = 20_000, saveTime = 2000, log = () => {} }) {
     this.#sources = new Map(sources.map((source) => [source.id, source]));
     this.#config = config;
     this.#tmdb = tmdb;
@@ -29,7 +32,8 @@ export class Search {
     this.#timeout = timeout;
     this.#saveTime = saveTime;
     this.#log = log;
-    this.#easyproxy = easyproxy;
+    this.#connect = connect;
+    this.refresh();
   }
 
   /** Fonti accese e con ciò che serve per usarle, nell'ordine scelto. */
@@ -42,7 +46,7 @@ export class Search {
   sources() {
     return this.#config.sources.map(({ id, enabled, site, direct = false }) => {
       const source = this.#sources.get(id);
-      const missing = source.needsCookie && !this.#config.cookies[id] ? 'cookie' : source.needsEasyProxy && !this.#easyproxy ? 'easyproxy' : undefined;
+      const missing = source.needsCookie && !this.#config.credential(id) ? 'cookie' : source.needsEasyProxy && !this.#easyproxy ? 'easyproxy' : undefined;
       const canRelay = Boolean(this.#easyproxy && source.ipBound && !source.needsEasyProxy);
       return { source, enabled, missing, site: site || source.site, direct, canRelay };
     });
@@ -51,8 +55,12 @@ export class Search {
   /** EasyProxy risponde? @returns {Promise<void>|null} null se non è configurato */
   checkEasyProxy() { return this.#easyproxy?.check() ?? null; }
 
-  /** Dopo un cambio di impostazioni i risultati di prima non valgono più. */
-  forget() { this.#recent.clear(); }
+  /** Dopo un cambio di impostazioni i risultati di prima non valgono più, e EasyProxy può essere un altro. */
+  refresh() {
+    const options = this.#config.credential('easyproxy');
+    this.#easyproxy = options && this.#connect(options);
+    this.#recent.clear();
+  }
 
   /** @returns {Promise<object[]>} i video della fonte; un elenco vuoto anche se la ricerca non riesce */
   async one(id, query) {
@@ -165,7 +173,7 @@ export class Search {
 
   /** Ciò che una fonte può usare durante una ricerca. */
   #context({ id }, query, { http, signal }) {
-    return { http, signal, title: () => this.#tmdb.title(query), cookie: this.#config.cookies[id], easyproxy: this.#easyproxy,
+    return { http, signal, title: () => this.#tmdb.title(query), cookie: this.#config.credential(id), easyproxy: this.#easyproxy,
       // Un'altra fonte per lo stesso titolo, anche se spenta nell'elenco.
       other: (name) => this.#shared(this.#sources.get(name), query) };
   }
@@ -173,17 +181,23 @@ export class Search {
   /** @throws {SourceError} con un messaggio leggibile */
   async #run(source, query) {
     const started = performance.now();
-    const report = (outcome) => this.#log(translate(say`${source.name} ${query.path}: ${outcome} (${Math.round(performance.now() - started)} ms)`, this.#config.language));
+    const { path, season, episode } = query;
+    const report = (outcome, result) => {
+      const ms = Math.round(performance.now() - started);
+      this.#log(translate(say`${source.name} ${path}: ${outcome} (${ms} ms)`, this.#config.language));
+      this.history.add({ source: source.name, path, season, episode, ms, ...result }, this.#tmdb.known(query));
+    };
     const client = this.#client(source);
     try {
       const videos = await source.find(query, this.#context(source, query, client));
-      report(videos.length ? say`videos: ${videos.length}` : say`not found`);
+      report(videos.length ? say`videos: ${videos.length}` : say`not found`, { videos: videos.length });
       return videos;
     } catch (error) {
       const known = client.signal.aborted ? say`timed out` : error instanceof SourceError && error.text;
       // Gli altri errori sono difetti nostri: nel registro serve sapere dove.
-      report(known || say`internal error, ${error.stack}`);
-      throw new SourceError(known || say`internal error, details are in the server log`);
+      const reason = known || say`internal error, details are in the server log`;
+      report(known || say`internal error, ${error.stack}`, { videos: 0, error: reason });
+      throw new SourceError(reason);
     }
   }
 }

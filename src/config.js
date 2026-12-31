@@ -2,7 +2,8 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import path from 'node:path';
-import { LANGUAGES, say, TextError } from './lib/i18n.js';
+import { Credentials, SettingsError } from './credentials.js';
+import { LANGUAGES, say } from './lib/i18n.js';
 
 const VERSION = 2;
 const MAX_KEYS = 20;
@@ -12,9 +13,6 @@ const newKey = (name) => ({ id: randomBytes(4).toString('hex'), name, value: ran
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
 const newPassword = () => Array.from({ length: 12 }, () => LETTERS[randomInt(LETTERS.length)]).join('').replace(/(.{4})(?=.)/g, '$1-');
 const digest = (text) => createHash('sha256').update(String(text)).digest();
-
-/** Impostazione rifiutata: il messaggio è per chi la sta cambiando. */
-export class SettingsError extends TextError {}
 
 /** Sito scelto dall'utente, o undefined se è quello predefinito. */
 function siteOf(value, { name, site, siteFixed }) {
@@ -27,10 +25,11 @@ function siteOf(value, { name, site, siteFixed }) {
   return url.origin === new URL(site).origin ? undefined : url.origin;
 }
 
-/** Impostazioni salvate in <cartella dati>/config.json. Le credenziali passate come variabili d'ambiente non vengono salvate. */
+/** Impostazioni salvate in <cartella dati>/config.json, leggibile solo da JanuSync: contiene anche le credenziali inserite dalla pagina. */
 export class Config {
   #file;
   #password;
+  #credentials;
   #known;
   #queue = Promise.resolve();
 
@@ -49,7 +48,7 @@ export class Config {
     return config;
   }
 
-  constructor(file, { keys = [newKey('Main')], sources: saved = [], showOriginal = true, language = 'en', password = newPassword(), version = VERSION }, sources, env) {
+  constructor(file, { keys = [newKey('Main')], sources: saved = [], showOriginal = true, language = 'en', password = newPassword(), credentials = {}, version = VERSION }, sources, env) {
     this.#file = file;
     this.#known = sources;
     this.keys = keys;
@@ -57,11 +56,7 @@ export class Config {
     this.language = Object.hasOwn(LANGUAGES, language) ? language : 'en';
     this.#password = password;
     this.password = env.JANUSYNC_PASSWORD || password;
-    this.tmdbKey = env.TMDB_API_KEY ?? '';
-    const { JANUSYNC_EASYPROXY_URL: url, JANUSYNC_EASYPROXY_PASSWORD: secret, JANUSYNC_EASYPROXY_INTERNAL_URL: internal } = env;
-    if (Boolean(url) !== Boolean(secret)) throw new Error('EasyProxy needs both JANUSYNC_EASYPROXY_URL and JANUSYNC_EASYPROXY_PASSWORD');
-    this.easyproxy = url ? { url, internal: internal || url, password: secret } : null;
-    this.cookies = { altadefinizione: env.JANUSYNC_ADS_COOKIE ?? '' };
+    this.#credentials = new Credentials(credentials, env);
     // Ordine scelto dall'utente; le fonti nuove entrano nella loro posizione predefinita.
     this.sources = saved.filter(({ id }) => sources.some((source) => source.id === id));
     // La versione 1 salvava l'ordine predefinito di allora, che nessuno aveva scelto.
@@ -70,6 +65,15 @@ export class Config {
       if (!this.sources.some((entry) => entry.id === id)) this.sources.splice(position, 0, { id, enabled: true });
     }
   }
+
+  /** @param {'easyproxy'|'tmdb'|'altadefinizione'} id @returns {object|string|null} */
+  credential(id) { return this.#credentials.get(id); }
+
+  /** Per la pagina: cosa è impostato e da dove, senza i valori riservati. */
+  credentialSummary() { return this.#credentials.summary(); }
+
+  /** Salva una credenziale, o la toglie se manca `values`. */
+  setCredential(id, values) { return this.#change(() => ({ credentials: this.#credentials.changed(id, values) })); }
 
   save() { return this.#change(() => ({})); }
 
@@ -124,9 +128,10 @@ export class Config {
   #change(decide) {
     const work = this.#queue.then(async () => {
       const { keys, sources, showOriginal, language } = this;
-      const next = { keys, sources, showOriginal, language, ...decide(this) };
-      await this.#write(next);
+      const { credentials, ...next } = { keys, sources, showOriginal, language, credentials: this.#credentials.saved, ...decide(this) };
+      await this.#write({ ...next, credentials });
       Object.assign(this, next);
+      this.#credentials.saved = credentials;
     });
     this.#queue = work.catch(() => {});
     return work;
