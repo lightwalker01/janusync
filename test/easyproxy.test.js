@@ -91,6 +91,7 @@ test('GanDual: 4K e 1080p con l\'audio italiano, in un link che apre solo quella
   assert.deepEqual(pair, {
     video: { extractor: 'movy', d: 'https://www.movy.sx/movie/27205?title=Inception&year=2010&imdb=tt1375666&server=miami', warp: 'off' },
     audio_lang: 'ita', resolution: 800, media_key: 'b1c043bc8444b8a632cbe80a', video_fingerprint: 'c47ae101319660dd6478',
+    original_lang: 'en',
   });
   assert.ok(Math.abs(exp - Date.now() / 1000 - 86_400) < 60);
   assert.doesNotMatch(log.join(), new RegExp(PASSWORD));

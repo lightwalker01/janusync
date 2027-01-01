@@ -61,7 +61,7 @@ export class GanDual {
     ].filter(Boolean);
   }
 
-  static async #join(variant, { page, link, server }, italian, easyproxy) {
+  static async #join(variant, { page, link, server, language }, italian, easyproxy) {
     const { width, height } = variant;
     // Gli stessi valori che EasyProxy ricaverebbe da solo: così l'archivio delle sincronie è in comune con i suoi link.
     const identity = `movy|${page}`;
@@ -72,6 +72,8 @@ export class GanDual {
       // Il link lo ha già trovato JanuSync: l'estrattore di EasyProxy su alcuni server è fermato da Cloudflare.
       audio: { url: italian.original ?? italian.url, headers: italian.headers, warp: 'off' }, audio_lang: 'ita',
       resolution: width >= 3800 || height >= 2144 ? 2160 : height, media_key: digest(identity, 24), video_fingerprint: digest(file, 20),
+      // Accanto all'italiano EasyProxy offre solo la lingua originale, se la trova fra quelle del video.
+      ...(language && { original_lang: language }),
     };
     const state = await easyproxy.syncState(pair);
     return { state, video: { ...describe(variant), pair, target: easyproxy.dual(pair), audio: ['ITA'], subtitles: italian.subtitles, note: STATES[state] } };
@@ -105,6 +107,6 @@ export class GanDual {
     const text = manifest ?? (await http.media(url, { headers: Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value])) }))?.text;
     const master = MasterPlaylist.parse(text, url);
     if (!master) throw new SourceError(say`invalid ${'Movy'} playlist`);
-    return { master, headers, url, source: { page, link: link.href, server } };
+    return { master, headers, url, source: { page, link: link.href, server, language: info?.language } };
   }
 }

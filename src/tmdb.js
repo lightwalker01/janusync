@@ -55,6 +55,7 @@ export class Tmdb {
       imdbId: data.imdb_id || data.external_ids?.imdb_id || null,
       name: data.title || data.name || '',
       original: data.original_title || data.original_name || '',
+      language: data.original_language || '',
       year: Number.parseInt(data.release_date || data.first_air_date, 10) || 0,
       poster: data.poster_path || '',
       runtime: data.runtime || data.episode_run_time?.[0] || 0,
