@@ -48,11 +48,12 @@ export class Config {
     return config;
   }
 
-  constructor(file, { keys = [newKey('Main')], sources: saved = [], showOriginal = true, language = 'en', password = newPassword(), credentials = {}, version = VERSION }, sources, env) {
+  constructor(file, { keys = [newKey('Main')], sources: saved = [], showOriginal = true, checkAudio = true, language = 'en', password = newPassword(), credentials = {}, version = VERSION }, sources, env) {
     this.#file = file;
     this.#known = sources;
     this.keys = keys;
     this.showOriginal = showOriginal;
+    this.checkAudio = checkAudio;
     this.language = Object.hasOwn(LANGUAGES, language) ? language : 'en';
     this.#password = password;
     this.password = env.JANUSYNC_PASSWORD || password;
@@ -81,16 +82,17 @@ export class Config {
   save() { return this.#change(() => ({})); }
 
   /**
-   * Fonti, nell'ordine ricevuto, e versioni originali. Ogni fonte: `id`, `enabled`, `site` facoltativo,
+   * Fonti, nell'ordine ricevuto, versioni originali e controllo dell'audio italiano. Ogni fonte: `id`, `enabled`, `site` facoltativo,
    * `direct` se il link legato all'IP non deve passare da EasyProxy.
    */
-  update({ sources, showOriginal }) {
+  update({ sources, showOriginal, checkAudio }) {
     return this.#change(() => {
       const wanted = Array.isArray(sources) ? sources : [];
       const complete = wanted.length === this.#known.length && this.#known.every(({ id }) => wanted.some((entry) => entry?.id === id));
       if (!complete) throw new SettingsError(say`invalid list of sources: reload the page`);
       return {
         showOriginal: showOriginal !== false,
+        checkAudio: checkAudio !== false,
         sources: wanted.map(({ id, enabled, site, direct }) => {
           const chosen = siteOf(site, this.#known.find((source) => source.id === id));
           return { id, enabled: enabled === true, ...(chosen && { site: chosen }), ...(direct === true && { direct }) };
@@ -130,8 +132,8 @@ export class Config {
   /** Una modifica alla volta, e in memoria solo dopo averla scritta: file e server non si separano mai. */
   #change(decide) {
     const work = this.#queue.then(async () => {
-      const { keys, sources, showOriginal, language } = this;
-      const { credentials, ...next } = { keys, sources, showOriginal, language, credentials: this.#credentials.saved, ...decide(this) };
+      const { keys, sources, showOriginal, checkAudio, language } = this;
+      const { credentials, ...next } = { keys, sources, showOriginal, checkAudio, language, credentials: this.#credentials.saved, ...decide(this) };
       await this.#write({ ...next, credentials });
       Object.assign(this, next);
       this.#credentials.saved = credentials;

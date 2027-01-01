@@ -163,14 +163,14 @@ test('impostazioni: ordine, fonti spente e siti valgono subito e restano nel fil
   const other = await editable({ sites: { 'vix.example': () => ({ status: 404, headers: {}, text: '' }) } });
   await other.search.one('vixsrc', film());
   const wanted = other.wanted.toReversed().map((source) => ({ ...source, enabled: source.id !== 'guardoserie', ...(source.id === 'vixsrc' && { site: ' vix.example/pagina ' }) }));
-  const { status, data } = await other.send('PUT', 'settings', { sources: wanted, showOriginal: false });
+  const { status, data } = await other.send('PUT', 'settings', { sources: wanted, showOriginal: false, checkAudio: false });
   assert.equal(status, 200);
   assert.deepEqual(data.sources.filter(({ active }) => active).map(({ id }) => id), ['raiplay', 'altadefinizione', 'vixsrc']);
-  assert.deepEqual([data.sources[3].site, data.sources[3].usual, data.showOriginal], ['https://vix.example', 'https://vixsrc.to', false]);
+  assert.deepEqual([data.sources[3].site, data.sources[3].usual, data.showOriginal, data.checkAudio], ['https://vix.example', 'https://vixsrc.to', false, false]);
   await other.search.one('vixsrc', film());
   assert.ok(other.net.calls.some(({ host }) => host === 'vix.example'), 'i risultati di prima non valgono più');
-  const { sources, showOriginal, version, password } = await other.saved();
-  assert.deepEqual([sources[3], showOriginal, version, password], [{ id: 'vixsrc', enabled: true, site: 'https://vix.example' }, false, 2, PASSWORD]);
+  const { sources, showOriginal, checkAudio, version, password } = await other.saved();
+  assert.deepEqual([sources[3], showOriginal, checkAudio, version, password], [{ id: 'vixsrc', enabled: true, site: 'https://vix.example' }, false, false, 2, PASSWORD]);
   assert.deepEqual(await readdir(other.folder), ['config.json'], 'nessun file temporaneo');
   await other.end();
 });

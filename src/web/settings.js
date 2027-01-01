@@ -9,8 +9,9 @@ const chosen = ({ id, enabled, site, usual, direct }) => ({ id, enabled, direct,
  * @param {(change: (state: object) => object, options?: object) => void} save `change` riceve lo stato più recente,
  *   così due modifiche ravvicinate non si annullano, e restituisce le impostazioni da salvare
  */
-export function sourceList({ sources, showOriginal }, { picked, pick, save }) {
-  const change = (alter, options) => save((state) => ({ showOriginal: state.showOriginal, sources: alter(state.sources).map(chosen) }), options);
+export function sourceList({ sources, showOriginal, checkAudio }, { picked, pick, save }) {
+  const set = (values, options) => save((state) => ({ showOriginal: state.showOriginal, checkAudio: state.checkAudio, sources: state.sources.map(chosen), ...values(state) }), options);
+  const change = (alter, options) => set((state) => ({ sources: alter(state.sources).map(chosen) }), options);
   const edit = (id, values, options) => change((list) => list.map((source) => (source.id === id ? { ...source, ...values } : source)), options);
   const move = (id, by) => (focus) => change((list) => {
     const from = list.findIndex((source) => source.id === id);
@@ -29,7 +30,9 @@ export function sourceList({ sources, showOriginal }, { picked, pick, save }) {
         down: index < sources.length - 1 && move(source.id, 1),
       }))),
       switchRow('originals', say`Show original versions`, say`Videos without Italian audio, marked "original".`, showOriginal,
-        (value, focus) => save((state) => ({ showOriginal: value, sources: state.sources.map(chosen) }), { focus }))),
+        (value, focus) => set(() => ({ showOriginal: value }), { focus })),
+      switchRow('check-audio', say`Check the Italian audio`, say`GanDual tries a few parts of it and warns if some are missing. Turn it off if searches become slow.`, checkAudio,
+        (value, focus) => set(() => ({ checkAudio: value }), { focus }))),
     sourceDetail(current, (values, options) => edit(current.id, values, options)),
   ];
 }

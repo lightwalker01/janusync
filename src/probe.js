@@ -1,4 +1,5 @@
-import { PlaylistError, walk } from './lib/hls.js';
+import { setTimeout as wait } from 'node:timers/promises';
+import { MasterPlaylist, PlaylistError, segmentsOf, walk } from './lib/hls.js';
 import { say, textOf } from './lib/i18n.js';
 import { SourceError } from './net/client.js';
 
@@ -37,4 +38,38 @@ function open(video, http, headers, browser) {
     return response.text;
   };
   return video.container === 'hls' ? walk(video, read) : read(say`file`, video.url, true);
+}
+
+const SAMPLES = 10;
+const SAMPLE_TIME = 3000;
+
+/**
+ * A volte un server si guasta e per ore risponde con un errore agli stessi pezzi dell'audio: se ne provano alcuni, sparsi in tutto il video.
+ * @returns {Promise<{lost: number, total: number}|null>} null se non si è potuto controllare. Chi non risponde in tempo non conta come perso
+ */
+export async function lostAudio({ playlist, original, headers }, http, limit = SAMPLE_TIME) {
+  const master = playlist && MasterPlaylist.parse(playlist, original);
+  const address = master?.variants.length && master.audioUrl(master.variants[0]);
+  if (!address) return null;
+  const options = { headers: lowerCase(headers) };
+  let lost = 0;
+  let total = 0;
+  const check = async () => {
+    const parts = segmentsOf((await http.media(address, options))?.text ?? '', address);
+    const chosen = new Set(Array.from({ length: SAMPLES }, (_, index) => parts[Math.floor((index * parts.length) / SAMPLES)]).filter(Boolean));
+    await Promise.all([...chosen].map(async (url) => {
+      try {
+        if (!await http.media(url, { ...options, headOnly: true })) lost++;
+      } catch (error) {
+        if (!(error.status >= 500)) return;
+        lost++;
+      }
+      total++;
+    }));
+  };
+  const work = check().catch((error) => { if (!(error instanceof SourceError)) throw error; });
+  const timer = new AbortController();
+  await Promise.race([work, wait(limit, null, { signal: timer.signal }).catch(() => {})]);
+  timer.abort();
+  return total ? { lost, total } : null;
 }

@@ -5,7 +5,7 @@ export const missing = { status: 404, headers: {}, text: '' };
 const m3u8 = (...lines) => page(['#EXTM3U', ...lines].join('\n'));
 const variant = (width, height, bandwidth, uri, extra = '') => [`#EXT-X-STREAM-INF:BANDWIDTH=${bandwidth},CODECS="avc1.640028,mp4a.40.2",RESOLUTION=${width}x${height}${extra}`, uri];
 
-const movie = (id, imdb_id, title, original_title, release_date) => ({ id, imdb_id, title, original_title, release_date, runtime: 120, poster_path: `/poster${id}.jpg` });
+const movie = (id, imdb_id, title, original_title, release_date) => ({ id, imdb_id, title, original_title, original_language: 'en', release_date, runtime: 120, poster_path: `/poster${id}.jpg` });
 const MOVIES = [
   movie(27205, 'tt1375666', 'Inception', 'Inception', '2010-07-15'),
   movie(603, 'tt0133093', 'Matrix', 'The Matrix', '1999-03-31'),
@@ -55,7 +55,7 @@ function vixsrc({ pathname, search, searchParams }, { headers }) {
   }
   if (/^\?(rendition|type)=/.test(search)) {
     if (headers.referer !== 'https://vixsrc.to/') return { status: 403, headers: {}, text: '' };
-    return m3u8('#EXT-X-KEY:METHOD=AES-128,URI="/storage/enc.key",IV=0x1', '#EXTINF:4,', 'https://sc-u1-01.vix-content.example/0000.ts');
+    return m3u8('#EXT-X-KEY:METHOD=AES-128,URI="/storage/enc.key",IV=0x1', ...Array.from({ length: 40 }, (_, n) => ['#EXTINF:4,', `https://sc-u1-01.vix-content.example/${String(n).padStart(4, '0')}.ts`]).flat());
   }
   if (pathname === '/storage/enc.key') return page('chiave');
   return m3u8(

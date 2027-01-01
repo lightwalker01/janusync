@@ -51,7 +51,7 @@ export class SourceClient {
   #accept(response) {
     if (response.status >= 200 && response.status < 300) return response;
     if (response.status === 404 || response.status === 410) return null;
-    throw new SourceError(`${response.host}: HTTP ${response.status}`);
+    throw Object.assign(new SourceError(`${response.host}: HTTP ${response.status}`), { status: response.status });
   }
 
   async #follow(url, { method, headers, body, headOnly }, allowed) {
