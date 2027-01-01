@@ -5,7 +5,7 @@ export const missing = { status: 404, headers: {}, text: '' };
 const m3u8 = (...lines) => page(['#EXTM3U', ...lines].join('\n'));
 const variant = (width, height, bandwidth, uri, extra = '') => [`#EXT-X-STREAM-INF:BANDWIDTH=${bandwidth},CODECS="avc1.640028,mp4a.40.2",RESOLUTION=${width}x${height}${extra}`, uri];
 
-const movie = (id, imdb_id, title, original_title, release_date) => ({ id, imdb_id, title, original_title, release_date, runtime: 120, poster_path: `/poster${id}.jpg` });
+const movie = (id, imdb_id, title, original_title, release_date) => ({ id, imdb_id, title, original_title, original_language: 'en', release_date, runtime: 120, poster_path: `/poster${id}.jpg` });
 const MOVIES = [
   movie(27205, 'tt1375666', 'Inception', 'Inception', '2010-07-15'),
   movie(603, 'tt0133093', 'Matrix', 'The Matrix', '1999-03-31'),
