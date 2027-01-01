@@ -26,21 +26,10 @@ const isItalian = (l) => isAudio(l) && l.includes('DEFAULT=YES');
 const isSubs = (l) => l.startsWith('#EXT-X-MEDIA') && l.includes('TYPE=SUBTITLES');
 const noSubs = (all) => all.filter((l) => !isSubs(l)).map((l) => l.replace(/,SUBTITLES="[^"]*"/, ''));
 const onlyItalian = (all) => all.filter((l) => !isAudio(l) || isItalian(l));
-const included = (all) => all.toSpliced(all.findIndex(isItalian) + 1, 0, '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="dual-audio",NAME="Incluso",DEFAULT=NO,AUTOSELECT=YES');
 const VARIANTS = [
   ['1. Com\'è', (all) => all],
   ['2. Senza sottotitoli', noSubs],
   ['3. Solo italiano', onlyItalian],
-  ['4. Solo italiano, senza sottotitoli', (all) => noSubs(onlyItalian(all))],
-  ['5. Solo italiano e audio incluso dichiarato, senza sottotitoli', (all) => included(noSubs(onlyItalian(all)))],
-  ['6. Com\'è più audio incluso dichiarato', (all) => (all.some((l) => isAudio(l) && !l.includes('URI=')) ? null : included(all))],
-  ['7. Senza formati dichiarati', (all) => all.map((l) => l.replace(/,CODECS="[^"]*"/, ''))],
-  ['8. Solo tracce originali separate, senza sottotitoli', (all) => {
-    const rest = noSubs(all).filter((l) => !isItalian(l) && !(isAudio(l) && !l.includes('URI=')));
-    const first = rest.findIndex(isAudio);
-    return first < 0 ? null : rest.with(first, rest[first].replace('DEFAULT=NO', 'DEFAULT=YES'));
-  }],
-  ['9. Solo il video, senza tracce', (all) => noSubs(all).filter((l) => !isAudio(l)).map((l) => l.replace(/,AUDIO="[^"]*"/, ''))],
 ];
 
 let frames = 0;
@@ -64,9 +53,15 @@ async function play() {
 /** Avvio, salto, cambio di traccia. */
 async function check(failed, tracks, change) {
   await play();
-  const start = await runs(20_000, failed);
-  if (start) return [false, `avvio NO (${start})`];
-  const done = [`avvio ok ${v.videoWidth}x${v.videoHeight}`, `tracce: ${tracks()}`];
+  let start = await runs(20_000, failed), again = '';
+  // Safari con hls.js può restare fermo sulla prima immagine (hls.js, segnalazione 8177)
+  if (start && !failed() && !v.error) {
+    again = ` dopo pausa e play; prima ${start}`;
+    v.pause(); await wait(500); await play();
+    start = await runs(15_000, failed);
+  }
+  if (start) return [false, `avvio NO (${start})${again && ', anche dopo pausa e play'}`];
+  const done = [`avvio ok${again} ${v.videoWidth}x${v.videoHeight}`, `tracce: ${tracks()}`];
   v.currentTime = 90;
   const seek = await runs(15_000, failed);
   done.push(seek ? `salto NO (${seek})` : 'salto ok');
