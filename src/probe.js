@@ -44,7 +44,7 @@ const SAMPLES = 10;
 const SAMPLE_TIME = 3000;
 
 /**
- * Alcuni server hanno perso parte dell'audio e rispondono sempre con un errore agli stessi pezzi: se ne provano alcuni, sparsi in tutto il video.
+ * A volte un server si guasta e per ore risponde con un errore agli stessi pezzi dell'audio: se ne provano alcuni, sparsi in tutto il video.
  * @returns {Promise<{lost: number, total: number}|null>} null se non si è potuto controllare. Chi non risponde in tempo non conta come perso
  */
 export async function lostAudio({ playlist, original, headers }, http, limit = SAMPLE_TIME) {

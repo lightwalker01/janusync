@@ -110,7 +110,7 @@ Lo stato della misura appare accanto a ogni video:
 | Non riuscita | Si può riprovare. Accanto compare la versione originale |
 | Non verificata | EasyProxy non ha risposto entro 4 secondi |
 
-Alcuni server di VixSrc hanno perso parte dell'audio e agli stessi pezzi rispondono sempre HTTP 500. Insieme allo stato della misura JanuSync ne prova 10, sparsi in tutto il film (`lostAudio` in `src/probe.js`): se ne mancano almeno due, accanto al video compare "Audio italiano incompleto: a tratti manca". Il video resta in elenco, perché nel player si può scegliere l'audio originale. Dopo 3 secondi si rinuncia, senza avviso. Si spegne in Fonti con "Controlla l'audio italiano"; "Prova titolo" dice quanti pezzi mancano e quanto è durato il controllo.
+A volte un server di VixSrc si guasta e per ore risponde HTTP 500 agli stessi pezzi dell'audio. Insieme allo stato della misura JanuSync ne prova 10, sparsi in tutto il film (`lostAudio` in `src/probe.js`): se ne mancano almeno due, accanto al video compare "Audio italiano incompleto: a tratti manca". Il video resta in elenco, perché nel player si può scegliere l'audio originale. Dopo 3 secondi si rinuncia, senza avviso. Si spegne in Fonti con "Controlla l'audio italiano"; "Prova titolo" dice quanti pezzi mancano e quanto è durato il controllo.
 
 **Prepara questo titolo**, in "Prova titolo", fa la misura in anticipo con `POST /api/prepare/<fonte>/<titolo>`; la pagina chiede l'avanzamento con `GET` ogni 3 secondi (`src/preparation.js`). Una preparazione alla volta, che prosegue anche a pagina chiusa. Se una fonte non risponde (errori 502-504) riprova una volta, poi controlla l'archivio: la misura può essere riuscita anche se fallisce un passaggio successivo. Lo stato resta in memoria un'ora.
 
