@@ -26,5 +26,5 @@ jobs:
           grep -q 'EasyProxy è pronto' avvio.log
           # Rilanciato, lo script ferma i server precedenti e riparte.
           inside bash .devcontainer/avvia.sh > secondo.log 2>&1 &
-          for _ in $(seq 40); do grep -q 'in ascolto' secondo.log && break; sleep 1; done
-          grep -q 'in ascolto' secondo.log && grep -q 'EasyProxy è pronto' secondo.log && ! grep -q EADDRINUSE secondo.log
+          for _ in $(seq 40); do grep -q 'listening on port' secondo.log && break; sleep 1; done
+          grep -q 'listening on port' secondo.log && grep -q 'EasyProxy è pronto' secondo.log && ! grep -q EADDRINUSE secondo.log
