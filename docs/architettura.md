@@ -100,7 +100,7 @@ Unisce il video di Movy, fino al 4K, e l'audio italiano di VixSrc. Il lavoro lo 
 3. Se VixSrc ha l'italiano, restano solo le qualità superiori alla sua: a parità basta VixSrc, senza sincronia da misurare. "Prova titolo" spiega quando non resta nulla.
 4. Con l'italiano, `/play/…` manda a un link `/dual/manifest.m3u8?sx=` appena creato, con la pagina di Movy e il link audio firmato. L'audio lo trova JanuSync e non l'estrattore `vixsrc` di EasyProxy: da Codespaces quello è fermato da Cloudflare (30 dicembre 2026). Senza, resta il video con l'audio originale. Il link porta anche la lingua originale del titolo, letta da TMDB: EasyProxy offre quella accanto all'italiano e tralascia le altre.
 
-EasyProxy archivia ogni misura su un servizio esterno, `dualdb.realbestia.com`, configurabile con la sua variabile `DUAL_OFFSET_URL`. La chiave comprende titolo, **qualità** e audio, quindi 4K e 1080p si misurano separatamente. `media_key`, `video_fingerprint` e `resolution` sono calcolati come in `services/proxy_dual.py`: se cambiano, le misure già fatte non si ritrovano. Per un server diverso da `miami` l'impronta del video comprende il suo nome.
+EasyProxy archivia ogni misura nella propria cartella dei dati, dalla `v2.18.4-h4`. Prima usava un servizio esterno, `dualdb.realbestia.com`. La chiave comprende titolo, **qualità** e audio, quindi 4K e 1080p si misurano separatamente. `media_key`, `video_fingerprint` e `resolution` sono calcolati come in `services/proxy_dual.py`: se cambiano, le misure già fatte non si ritrovano. Per un server diverso da `miami` l'impronta del video comprende il suo nome.
 
 Lo stato della misura appare accanto a ogni video:
 
