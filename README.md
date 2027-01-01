@@ -28,7 +28,7 @@ In Nuvio installane **una sola**, altrimenti i risultati si duplicano.
 Immagine già pronta, solo per processori `amd64`. Per ora esistono solo versioni **beta**.
 
 1. In CasaOS: **+ → Install a customized app → Import**, e incolla [`compose.casaos.yml`](compose.casaos.yml).
-2. Scegli una password lunga in `JANUSYNC_PASSWORD`. Se resta vuota la crea JanuSync, e si legge con `docker exec janusync node src/index.js links`.
+2. Scegli una password lunga in `JANUSYNC_PASSWORD`, solo lettere e numeri: CasaOS può alterare gli altri caratteri. Se resta vuota la crea JanuSync, e si legge con `docker exec janusync node src/index.js links`.
 3. Apri JanuSync, entra in **Administration** e aggiungi in **Credentials** la chiave [TMDB](https://www.themoviedb.org/settings/api) e, se lo usi, l'indirizzo di EasyProxy.
 
 Impostazioni e credenziali restano in `/DATA/AppData/janusync` anche dopo un aggiornamento. Il tag `beta` è sempre l'ultima versione pubblicata; per restare su una precisa, o tornare indietro, usa il suo numero, nella forma `v0.1.0-beta.N`. L'elenco è nella pagina del [pacchetto](https://github.com/lightwalker01/janusync/pkgs/container/janusync).

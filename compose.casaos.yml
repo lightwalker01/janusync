@@ -18,14 +18,18 @@ services:
         source: /DATA/AppData/janusync
         target: /data
     # CasaOS crea la cartella come root: JanuSync la prende in carico e lascia subito i privilegi.
-    user: "0:0"
+    user: root
     cap_drop: [ALL]
     cap_add: [CHOWN, SETGID, SETUID]
     security_opt:
       - no-new-privileges:true
     read_only: true
-    mem_limit: 192m
-    pids_limit: 64
+    # Solo qui: CasaOS aggiunge il suo limite di memoria, e Docker rifiuta il file se c'è anche mem_limit o pids_limit.
+    deploy:
+      resources:
+        limits:
+          memory: 256M # il minimo che CasaOS permette di scegliere
+          pids: 64
     logging:
       driver: json-file
       options:
@@ -35,8 +39,8 @@ services:
       envs:
         - container: JANUSYNC_PASSWORD
           description:
-            en_us: Password of the administration page. Use a long one. If empty, JanuSync creates it and only the terminal shows it.
-            it_it: Password della pagina di amministrazione. Sceglila lunga. Se resta vuota la crea JanuSync, e si legge solo dal terminale.
+            en_us: Password of the administration page. Use a long one, letters and digits only. If empty, JanuSync creates it and only the terminal shows it.
+            it_it: Password della pagina di amministrazione. Sceglila lunga, solo lettere e numeri. Se resta vuota la crea JanuSync, e si legge solo dal terminale.
       ports:
         - container: "7979"
           description:

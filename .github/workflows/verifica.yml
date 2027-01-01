@@ -52,6 +52,9 @@ jobs:
           docker compose down
           docker tag janusync "$IMAGE:beta"
           casaos() { docker compose --file compose.casaos.yml "$@"; }
+          # La schermata di CasaOS aggiunge sempre un limite di memoria: il file deve restare valido.
+          echo '{ services: { janusync: { deploy: { resources: { limits: { memory: 1024M } } } } } }' > limite.yml
+          casaos --file limite.yml config --quiet
           casaos up --detach --pull never --wait
           curl --fail --silent http://localhost:7979/health
           [ "$(sudo stat --format %u /DATA/AppData/janusync/config.json)" = 1000 ]
