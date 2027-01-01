@@ -208,7 +208,7 @@ export class Search {
 
   /** Ciò che una fonte può usare durante una ricerca. */
   #context({ id }, query, { http, signal }) {
-    return { http, signal, title: () => this.#tmdb.title(query), cookie: this.#config.credential(id), easyproxy: this.#easyproxy,
+    return { http, signal, title: () => this.#tmdb.title(query), cookie: this.#config.credential(id), easyproxy: this.#easyproxy, checkAudio: this.#config.checkAudio,
       // Un'altra fonte per lo stesso titolo, anche se spenta nell'elenco.
       other: (name) => this.#shared(this.#sources.get(name), query) };
   }

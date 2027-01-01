@@ -122,9 +122,10 @@ async function stremio(url, long) {
 async function title(name, path) {
   write(`\n== ${name}`);
   $('stato').textContent = `${name}: ricerca e preparazione`;
-  const { videos, error } = await api(`test/gandual/${path}`);
+  const { videos, error, notes = [] } = await api(`test/gandual/${path}`);
   const video = videos?.find((one) => one.dual && one.name.includes('1080p')) ?? videos?.find((one) => one.dual);
   if (!video) return write(`nessun video DUAL ${error ?? ''}`, 'ko');
+  for (const text of [...video.details.split('\n'), ...notes]) write(`  ${text}`);
   const head = await fetch(video.url, { method: 'HEAD' }).catch((e) => ({ status: e.message }));
   write(`${video.name}. HEAD: ${head.status} ${head.headers?.get('content-type')}`);
   const response = await fetch(video.url, { cache: 'no-store' });

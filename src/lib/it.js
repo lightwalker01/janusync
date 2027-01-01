@@ -118,6 +118,8 @@ export const italian = {
   'Move {0} down': 'Sposta {0} più in basso',
   'Show original versions': 'Mostra le versioni originali',
   'Videos without Italian audio, marked "original".': 'Video senza audio italiano, segnalati con "originale".',
+  'Check the Italian audio': 'Controlla l\'audio italiano',
+  'GanDual tries a few parts of it and warns if some are missing. Turn it off if searches become slow.': 'GanDual ne prova alcuni pezzi e avvisa se qualcuno manca. Spegnilo se le ricerche diventano lente.',
   'EasyProxy knows the site, so it cannot be changed here. The video always goes through it.': 'Il sito lo conosce EasyProxy, quindi qui non si cambia. Il video passa sempre da lì.',
   'Site address': 'Indirizzo del sito',
   'Save': 'Salva',
@@ -237,6 +239,8 @@ export const italian = {
   'Sync not measured yet: slow first start': 'Sincronia da misurare: primo avvio lento',
   'Sync failed: try again with Prepare this title': 'Sincronia non riuscita: riprova da Prepara questo titolo',
   'Sync not checked': 'Sincronia non verificata',
+  'Italian audio incomplete: silent in places': 'Audio italiano incompleto: a tratti manca',
+  'Italian audio check: {0} of {1} parts missing, {2} ms': 'Controllo dell\'audio italiano: pezzi mancanti {0} su {1}, {2} ms',
 
   // Rete e servizi
   '{0} extractor': 'estrattore {0}',

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { MasterPlaylist } from '../lib/hls.js';
 import { say } from '../lib/i18n.js';
 import { SourceError } from '../net/client.js';
+import { lostAudio } from '../probe.js';
 
 const MAX_VARIANTS = 2;
 const MIN_LINES = 720;
@@ -9,6 +10,7 @@ const STATES = {
   ready: say`Sync ready`, missing: say`Sync not measured yet: slow first start`,
   failed: say`Sync failed: try again with Prepare this title`, unknown: say`Sync not checked`,
 };
+const MIN_LOST = 2; // un errore solo può essere passeggero
 const MAIN_SERVER = 'miami';
 const digest = (text, length) => createHash('sha1').update(text).digest('hex').slice(0, length);
 const lines = ({ quality }) => Number.parseInt(quality, 10) || 0;
@@ -39,7 +41,11 @@ export class GanDual {
 
     const originals = best.map((variant) => ({ ...describe(variant), playlist: master.only(variant), headers, ...tracks }));
     if (!italian) return originals;
-    const joined = await Promise.all(best.map((variant) => GanDual.#join(variant, source, italian, context.easyproxy)));
+    const [check, ...joined] = await Promise.all([
+      best.length && context.checkAudio ? lostAudio(italian, context.http) : null,
+      ...best.map((variant) => GanDual.#join(variant, source, italian, context.easyproxy)),
+    ]);
+    if (check?.lost >= MIN_LOST) for (const { video } of joined) video.note = say`${video.note} · ${say`Italian audio incomplete: silent in places`}`;
     // Se una misura è già fallita si può riprovare, ma accanto serve qualcosa che si apra di sicuro.
     return [...joined.map(({ video }) => video), ...originals.filter((_, index) => joined[index].state === 'failed')];
   }
@@ -53,10 +59,14 @@ export class GanDual {
   async inspect(query, context) {
     const [opened, italian] = await Promise.all([this.#open(query, context), GanDual.#italian(context)]);
     if (!opened) return [];
+    const started = performance.now();
+    const check = italian && context.checkAudio ? await lostAudio(italian, context.http) : null;
+    const ms = Math.round(performance.now() - started);
     const variants = opened.master.variants.map(({ width, height, codecs, bandwidth }) => `${width}x${height} ${codecs.join('/')} ${(bandwidth / 1e6).toFixed(1)} Mbps`);
     return [
       say`Movy server: ${opened.source.server}`, say`Movy qualities: ${variants.join(', ') || say`not declared`}`,
       italian ? say`VixSrc Italian audio: available, ${italian.quality || say`quality not declared`}` : say`VixSrc Italian audio: missing`,
+      check && say`Italian audio check: ${check.lost} of ${check.total} parts missing, ${ms} ms`,
       italian && !GanDual.#useful(opened.master, italian).length && say`Movy is no better than VixSrc: no video offered`,
     ].filter(Boolean);
   }

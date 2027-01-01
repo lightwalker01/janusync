@@ -138,6 +138,7 @@ export class Admin {
         id, name, description, enabled, active: enabled && !missing, missing: missing && MISSING[missing], site, usual, siteFixed, direct, canRelay,
       })),
       showOriginal: this.#config.showOriginal,
+      checkAudio: this.#config.checkAudio,
       language: this.#config.language,
       languages: LANGUAGES,
       credentials: this.#config.credentialSummary(),
