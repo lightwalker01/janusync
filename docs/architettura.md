@@ -17,6 +17,7 @@ flowchart LR
 | Modulo | Compito |
 | --- | --- |
 | `src/index.js` | Avvio, arresto, comando `links` |
+| `src/owner.js` | Nel container avviato da root: cartella dei dati all'utente normale, poi via i privilegi |
 | `src/app.js` | Indirizzi HTTP e controllo della chiave |
 | `src/admin.js` | Indirizzi della pagina: accesso, impostazioni, prova di un titolo |
 | `src/status.js` | Stato del server per chiunque apra la pagina |
@@ -173,6 +174,12 @@ Misure del 28 dicembre 2026, siti simulati con 20 ms di ritardo a richiesta:
 | Memoria massima | 431 MB | 46 MB |
 
 L'immagine Docker occupa 75 MB su disco (29 da scaricare); appena avviato il container usa 19 MB di memoria. La verifica automatica fallisce oltre 90 MB su disco.
+
+## Immagini e versioni
+
+`verifica.yml` prova ogni modifica. Dai rami `fase-*`, se tutto riesce, pubblica su GHCR la stessa immagine provata, come `vX.Y.Z-beta.N` e `beta`. `X.Y.Z` è in `package.json`. Non esiste `latest` finché non c'è una versione stabile.
+
+L'immagine gira come utente 1000. Con `compose.casaos.yml` parte invece da root, perché CasaOS crea la cartella dei dati come root: `src/owner.js` la assegna all'utente 1000 e lascia i privilegi prima di leggere le impostazioni o aprire la porta. Servono solo `CHOWN`, `SETGID` e `SETUID`; il processo resta senza.
 
 ## Provenienza delle fonti
 

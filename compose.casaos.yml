@@ -1,0 +1,76 @@
+# JanuSync su CasaOS: "Install a customized app", poi "Import" e si incolla questo file.
+name: janusync
+
+services:
+  janusync:
+    image: ghcr.io/lightwalker01/janusync:beta
+    platform: linux/amd64
+    container_name: janusync
+    restart: unless-stopped
+    ports:
+      - target: 7979
+        published: "7979"
+        protocol: tcp
+    environment:
+      JANUSYNC_PASSWORD: ""
+    volumes:
+      - type: bind
+        source: /DATA/AppData/janusync
+        target: /data
+    # CasaOS crea la cartella come root: JanuSync la prende in carico e lascia subito i privilegi.
+    user: "0:0"
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    mem_limit: 192m
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    x-casaos:
+      envs:
+        - container: JANUSYNC_PASSWORD
+          description:
+            en_us: Password of the administration page. Use a long one. If empty, JanuSync creates it and only the terminal shows it.
+            it_it: Password della pagina di amministrazione. Sceglila lunga. Se resta vuota la crea JanuSync, e si legge solo dal terminale.
+      ports:
+        - container: "7979"
+          description:
+            en_us: Web page, Stremio add-on and Nuvio plugin.
+            it_it: Pagina web, addon per Stremio e plugin per Nuvio.
+      volumes:
+        - container: /data
+          description:
+            en_us: Settings and credentials (config.json, in clear text). Do not share it.
+            it_it: Impostazioni e credenziali (config.json, in chiaro). Da non condividere.
+
+x-casaos:
+  store_app_id: lightwalker01-janusync
+  main: janusync
+  architectures:
+    - amd64
+  developer: lightwalker01
+  author: lightwalker01
+  category: Media
+  icon: https://raw.githubusercontent.com/lightwalker01/janusync/stable/src/web/icon.svg
+  thumbnail: https://raw.githubusercontent.com/lightwalker01/janusync/stable/src/web/icon.svg
+  title:
+    en_us: JanuSync
+    it_it: JanuSync
+  tagline:
+    en_us: Movies and series with Italian audio, for Nuvio and Stremio
+    it_it: Film e serie TV con audio italiano, per Nuvio e Stremio
+  description:
+    en_us: Personal server that looks for movies and TV series on several sources and gives Nuvio and Stremio the best links. Beta version.
+    it_it: Server personale che cerca film e serie TV su più fonti e dà a Nuvio e Stremio i link migliori. Versione beta.
+  tips:
+    before_install:
+      en_us: Choose JANUSYNC_PASSWORD before installing. TMDB key and EasyProxy are added later from the page, in Credentials.
+      it_it: Scegli JANUSYNC_PASSWORD prima di installare. La chiave TMDB ed EasyProxy si aggiungono poi dalla pagina, in Credenziali.
+  webui_port: 7979
+  index: /
+  port_map: "7979"
