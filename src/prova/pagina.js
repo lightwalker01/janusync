@@ -1,6 +1,6 @@
 import { describe } from './tracce.js';
 
-const TITLES = [['Friends 1x01', 'tv/1668/1/1'], ['Inception', 'movie/27205']];
+const TITLES = [['Mamma ho perso l\'aereo', 'movie/771'], ['Friends 1x01', 'tv/1668/1/1'], ['Inception', 'movie/27205']];
 const $ = (id) => document.getElementById(id);
 const v = $('v');
 const lines = [navigator.userAgent];
@@ -45,13 +45,23 @@ async function runs(limit, failed) {
   }
   return `fermo: tempo +${(v.currentTime - time).toFixed(1)} s, fotogrammi +${seen() - before}, stato ${v.readyState}`;
 }
+/** Visione continua: alcuni film partono e si fermano dopo qualche secondo. */
+async function holds(seconds, failed) {
+  const from = v.currentTime, start = performance.now();
+  while (v.currentTime - from < seconds) {
+    await wait(200);
+    if (failed() || v.error) return failed() || `errore ${v.error.code} ${v.error.message}`.trim();
+    if (performance.now() - start > seconds * 2000) return `fermo a ${v.currentTime.toFixed(1)} s, stato ${v.readyState}`;
+  }
+  return '';
+}
 async function play() {
   try { await Promise.race([v.play(), wait(8000)]); } catch (error) {
     if (error.name === 'NotAllowedError') { v.muted = true; await v.play().catch(() => {}); }
   }
 }
-/** Avvio, salto, cambio di traccia. */
-async function check(failed, tracks, change) {
+/** Avvio, visione continua se richiesta, salto, cambio di traccia. */
+async function check(failed, tracks, change, long) {
   await play();
   let start = await runs(20_000, failed), again = '';
   // Safari con hls.js può restare fermo sulla prima immagine (hls.js, segnalazione 8177)
@@ -62,6 +72,11 @@ async function check(failed, tracks, change) {
   }
   if (start) return [false, `avvio NO (${start})${again && ', anche dopo pausa e play'}`];
   const done = [`avvio ok${again} ${v.videoWidth}x${v.videoHeight}`, `tracce: ${tracks()}`];
+  if (long) {
+    const held = await holds(20, failed);
+    done.push(held ? `20 secondi NO (${held})` : '20 secondi ok');
+    if (held) return [false, done.join(' · ')];
+  }
   v.currentTime = 90;
   const seek = await runs(15_000, failed);
   done.push(seek ? `salto NO (${seek})` : 'salto ok');
@@ -75,17 +90,17 @@ async function check(failed, tracks, change) {
   return [true, done.join(' · ')];
 }
 
-async function native(url) {
+async function native(url, long) {
   if (!v.canPlayType('application/vnd.apple.mpegurl')) return [null, 'questo browser non legge HLS da solo'];
   v.src = url; v.load();
   const all = () => [...(v.audioTracks ?? [])];
   const result = await check(() => '', () => all().map((t) => `${t.label || 'senza nome'} [${t.language || '-'}]${t.enabled ? '*' : ''}`).join(', ') || 'elenco vuoto',
-    () => { const other = all().find((t) => !t.enabled); if (other) for (const t of all()) t.enabled = t === other; return other; });
+    () => { const other = all().find((t) => !t.enabled); if (other) for (const t of all()) t.enabled = t === other; return other; }, long);
   v.pause(); v.removeAttribute('src'); v.load();
   return result;
 }
 
-async function stremio(url) {
+async function stremio(url, long) {
   if (!Hls.isSupported()) return [null, 'hls.js non disponibile'];
   const hls = new Hls(STREMIO), errors = new Map();
   let fatal = '', codecs = '';
@@ -98,7 +113,7 @@ async function stremio(url) {
   hls.on(Hls.Events.MANIFEST_LOADING, () => { hls.subtitleTrack = -1; });
   hls.loadSource(url); hls.attachMedia(v);
   const result = await check(() => fatal, () => hls.audioTracks.map((t, i) => `${t.name} [${t.lang || '-'}]${i === hls.audioTrack ? '*' : ''}`).join(', ') || 'nessuna',
-    () => { if (hls.audioTracks.length < 2) return false; hls.audioTrack = (hls.audioTrack + 1) % hls.audioTracks.length; return true; });
+    () => { if (hls.audioTracks.length < 2) return false; hls.audioTrack = (hls.audioTrack + 1) % hls.audioTracks.length; return true; }, long);
   hls.destroy();
   result[1] += ` · buffer: ${codecs || '-'}${errors.size ? ` · segnalati: ${[...errors].map(([t, n]) => `${t}${n > 1 ? ` (${n} volte)` : ''}`).slice(0, 5).join(' / ')}` : ''}`;
   return result;
@@ -127,7 +142,7 @@ async function title(name, path) {
       if (!text) continue;
       $('stato').textContent = `${name}, ${player}: ${label}`;
       const { path: address } = await api('prova', { method: 'POST', body: text.join('\n') + '\n' });
-      const [ok, outcome] = await run(new URL(address, location).href);
+      const [ok, outcome] = await run(new URL(address, location).href, label === VARIANTS[0][0]);
       write(`${player} ${label}: ${ok === null ? '' : ok ? 'OK' : 'KO'} ${outcome}`, ok ? 'ok' : 'ko');
       if (ok === null) break;
     }
