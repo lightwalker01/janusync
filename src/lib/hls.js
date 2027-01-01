@@ -26,12 +26,14 @@ function attributes(line) {
   return found;
 }
 
+/** Indirizzi dei pezzi nella playlist di una singola traccia. */
+export const segmentsOf = (text, url) => text.split(/\r?\n/).filter((line) => line.trim() && !line.startsWith('#')).map((line) => new URL(line.trim(), url).href);
+
 /** Chiave e primo pezzo della playlist di una singola traccia. */
 export function firstParts(text, url) {
   if (!text.trimStart().startsWith('#EXTM3U')) return {};
   const key = /#EXT-X-KEY:[^\n]*URI="([^"]+)"/.exec(text)?.[1];
-  const segment = text.split(/\r?\n/).find((line) => line.trim() && !line.startsWith('#'));
-  return { key: key && new URL(key, url).href, segment: segment && new URL(segment.trim(), url).href };
+  return { key: key && new URL(key, url).href, segment: segmentsOf(text, url)[0] };
 }
 
 /** Cambia ogni indirizzo di una playlist, nelle righe e negli attributi URI. */

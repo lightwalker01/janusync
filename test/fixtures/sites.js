@@ -55,7 +55,7 @@ function vixsrc({ pathname, search, searchParams }, { headers }) {
   }
   if (/^\?(rendition|type)=/.test(search)) {
     if (headers.referer !== 'https://vixsrc.to/') return { status: 403, headers: {}, text: '' };
-    return m3u8('#EXT-X-KEY:METHOD=AES-128,URI="/storage/enc.key",IV=0x1', '#EXTINF:4,', 'https://sc-u1-01.vix-content.example/0000.ts');
+    return m3u8('#EXT-X-KEY:METHOD=AES-128,URI="/storage/enc.key",IV=0x1', ...Array.from({ length: 40 }, (_, n) => ['#EXTINF:4,', `https://sc-u1-01.vix-content.example/${String(n).padStart(4, '0')}.ts`]).flat());
   }
   if (pathname === '/storage/enc.key') return page('chiave');
   return m3u8(

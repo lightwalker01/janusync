@@ -4,6 +4,7 @@ import { createDecipheriv, createHash } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import { easyProxy, limitedVixsrc } from './fixtures/sites.js';
 import { ENV, film, italian, open, setup } from './helpers.js';
+import { lostAudio } from '../src/probe.js';
 
 const BASE = 'https://casa.example/easy';
 const PASSWORD = 'segreta-e-lunga';
@@ -124,10 +125,34 @@ test('GanDual: dopo una misura fallita, versione italiana e originale hanno link
 
 test('GanDual: prova di un titolo', async () => {
   const { notes, videos } = await setup({ env, sites: limited }).search.test('gandual', film());
-  assert.deepEqual(italian(notes), ['Server di Movy: miami', 'Qualità di Movy: 3840x1600 H.264/AAC 16.0 Mbps, 1920x800 H.264/AAC 6.0 Mbps, 1280x534 H.264/AAC 3.0 Mbps', 'Audio italiano di VixSrc: presente, 720p']);
+  assert.deepEqual(italian(notes).map((note) => note.replace(/\d+ ms/, 'N ms')), ['Server di Movy: miami', 'Qualità di Movy: 3840x1600 H.264/AAC 16.0 Mbps, 1920x800 H.264/AAC 6.0 Mbps, 1280x534 H.264/AAC 3.0 Mbps', 'Audio italiano di VixSrc: presente, 720p', 'Controllo dell\'audio italiano: pezzi mancanti 0 su 10, N ms']);
   assert.deepEqual(videos.map(({ checks }) => checks), [[], []], 'il video unito esiste solo in EasyProxy');
   const relayed = await setup({ env }).search.test('vixsrc', film());
   assert.deepEqual(relayed.videos[0].checks.map(({ name, ok }) => [italian(name), ok]), [['Dal server', true]]);
+});
+
+test('GanDual: un avviso se il server ha perso parte dell\'audio italiano, e si può spegnere', async () => {
+  const run = async (answer, saved) => {
+    const { net, search } = setup({ env, saved, sites: { ...limited, 'sc-u1-01.vix-content.example': ({ pathname }) => answer(Number(/\d+/.exec(pathname)[0])) } });
+    const videos = await search.one('gandual', film());
+    return [italian(videos.map(({ note }) => note)), net.calls.filter(({ host }) => host.includes('vix-content')).length];
+  };
+  const reply = (status) => ({ status, headers: {}, text: '' });
+  const sync = 'Sincronia da misurare: primo avvio lento';
+  const warned = `${sync} · Audio italiano incompleto: a tratti manca`;
+  assert.deepEqual(await run((n) => reply(n % 8 ? 200 : 500)), [[warned, warned], 10], 'pezzi sparsi in tutto il film');
+  assert.deepEqual(await run((n) => reply(n ? 200 : 500)), [[sync, sync], 10], 'un errore solo può essere passeggero');
+  assert.deepEqual(await run(() => reply(403)), [[sync, sync], 10], 'un rifiuto non vuol dire che il pezzo manca');
+  assert.deepEqual(await run(() => reply(500), { checkAudio: false }), [[sync, sync], 0], 'spento non chiede nulla');
+});
+
+test('audio incompleto: oltre il tempo massimo conta solo chi ha risposto', async () => {
+  const playlist = '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="ita",URI="a.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="a"\nv.m3u8\n';
+  const media = (parts) => async (url) => (url.endsWith('.m3u8') ? { text: '0.ts\n1.ts\n2.ts' } : parts(url));
+  const video = { playlist, original: 'https://x.example/m.m3u8' };
+  assert.deepEqual(await lostAudio(video, { media: media((url) => (url.endsWith('2.ts') ? wait(5000, null, { ref: false }) : null)) }, 50), { lost: 2, total: 2 });
+  assert.equal(await lostAudio(video, { media: () => wait(5000, null, { ref: false }) }, 50), null);
+  assert.equal(await lostAudio({ url: 'https://x.example/v.mp4' }, {}), null);
 });
 
 test('GanDual: un altro server di Movy ha una misura propria', async () => {
