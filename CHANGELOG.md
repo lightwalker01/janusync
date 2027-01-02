@@ -7,7 +7,14 @@ Ogni PR che cambia il comportamento aggiunge qui la sua voce, sotto il numero in
 ## v0.2.0: Cinejoy in GanDual
 
 ### Novità
-- "Prova titolo" mostra anche cosa offre Cinejoy: server, qualità e audio. Può servire più di mezzo minuto.
+- **Cinejoy** è il secondo sito video di GanDual: aggiunge le qualità che a Movy mancano, per esempio il 4K, e lo sostituisce quando non risponde. Serve EasyProxy `v2.18.4-h4`.
+- In Fonti, GanDual: ordine dei due siti, interruttore per ognuno e scelta se mostrarli entrambi a parità di qualità.
+- I risultati dicono da dove arriva il video ("GanDual Movy 1080p") e che accanto all'italiano c'è l'audio originale.
+- "Prova titolo" mostra server, tempo, qualità e audio di ogni sito.
+
+### Note
+- La fonte ora si chiama "GanDual". I link dei suoi video già aperti nelle app vanno cercati di nuovo, una volta sola.
+- Il 4K di Cinejoy è in HEVC: Chrome lo legge solo con una scheda video adatta.
 
 ## v0.1.0: prima versione
 

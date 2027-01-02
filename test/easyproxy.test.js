@@ -5,6 +5,8 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { easyProxy, limitedVixsrc } from './fixtures/sites.js';
 import { ENV, episode, film, italian, open, setup } from './helpers.js';
 import { lostAudio } from '../src/probe.js';
+import { GanDual } from '../src/sources/gandual.js';
+import { SOURCES } from '../src/sources/index.js';
 
 const BASE = 'https://casa.example/easy';
 const PASSWORD = 'segreta-e-lunga';
@@ -47,7 +49,7 @@ test('EasyProxy: nell\'addon cambiano solo VixSrc e GanDual', async () => {
   const streams = all.filter(({ name }) => !name.includes('GanDual'));
   assert.deepEqual(all.slice(0, 2).map(({ name }) => name), ['JanuSync\nGanDual Movy 2160p', 'JanuSync\nVixSrc 1080p'], 'GanDual per primo, solo dove migliora VixSrc');
   const play = await fetch(all[0].url, { redirect: 'manual' });
-  assert.equal(all[0].url, `${app.base}/play/gandual/movie/tt1375666/2160p-ita.m3u8`);
+  assert.equal(all[0].url, `${app.base}/play/gandual/movie/tt1375666/2160p-movy-ita.m3u8`);
   assert.deepEqual([play.status, play.headers.get('access-control-allow-origin')], [302, '*']);
   assert.ok(unseal(play.headers.get('location'), '/dual/manifest.m3u8').d);
   assert.equal(streams[0].url, `${app.base}/play/vixsrc/movie/tt1375666/1080p.m3u8`);
@@ -83,7 +85,7 @@ test('GanDual: 4K e 1080p con l\'audio italiano, in un link che apre solo quella
   const { search, log } = setup({ env, sites: limited, extractor: easyProxy({ archive: new Map([[2160, 'ok']]) }) });
   const videos = await search.one('gandual', film('tt1375666'));
   assert.deepEqual(italian(videos.map(({ quality, audio, note }) => [quality, audio, note])), [
-    ['2160p', ['ITA'], 'Sincronia pronta'], ['1080p', ['ITA'], 'Sincronia da misurare: primo avvio lento']]);
+    ['2160p', ['ITA', 'originale'], 'Sincronia pronta'], ['1080p', ['ITA', 'originale'], 'Sincronia da misurare: primo avvio lento']]);
   const { exp, d } = unseal(videos[1].target, '/dual/manifest.m3u8');
   // Valori calcolati come `_stable_spec_id` di EasyProxy: se cambiano, le sincronie già misurate non si ritrovano.
   const { audio, ...pair } = JSON.parse(Buffer.from(d, 'base64url'));
@@ -124,25 +126,65 @@ test('GanDual: dopo una misura fallita, versione italiana e originale hanno link
 });
 
 test('GanDual: prova di un titolo', async () => {
-  const { notes, videos } = await setup({ env, sites: limited }).search.test('gandual', film());
-  assert.deepEqual(italian(notes).map((note) => note.replace(/\d+ ms/, 'N ms')), ['Server di Movy: miami', 'Qualità di Movy: 3840x1600 H.264/AAC 16.0 Mbps, 1920x800 H.264/AAC 6.0 Mbps, 1280x534 H.264/AAC 3.0 Mbps', 'Audio di Movy: nessuna traccia separata',
-    'Audio italiano di VixSrc: presente, 720p', 'Controllo dell\'audio italiano: pezzi mancanti 0 su 10, N ms',
-    'Server di Cinejoy: Nebula, 0 s', 'Qualità di Cinejoy: 3840x2160 H.264/AAC 20.0 Mbps', 'Audio di Cinejoy: ENG']);
+  const { notes, videos } = await setup({ env, sites: limited, extractor: easyProxy({ cinejoy: true }) }).search.test('gandual', film());
+  assert.deepEqual(italian(notes).map((note) => note.replace(/\d+ ms/, 'N ms')), ['Server di Movy: miami, 0 s', 'Qualità di Movy: 3840x1600 H.264/AAC 16.0 Mbps, 1920x800 H.264/AAC 6.0 Mbps, 1280x534 H.264/AAC 3.0 Mbps', 'Audio di Movy: nessuna traccia separata',
+    'Server di Cinejoy: Light, 0 s', 'Qualità di Cinejoy: 3840x2160 H.264/AAC 20.0 Mbps, 1920x1080 H.264/AAC 6.0 Mbps', 'Audio di Cinejoy: ENG',
+    'Audio italiano di VixSrc: presente, 720p', 'Controllo dell\'audio italiano: pezzi mancanti 0 su 10, N ms']);
   assert.deepEqual(videos.map(({ checks }) => checks), [[], []], 'il video unito esiste solo in EasyProxy');
   const relayed = await setup({ env }).search.test('vixsrc', film());
   assert.deepEqual(relayed.videos[0].checks.map(({ name, ok }) => [italian(name), ok]), [['Dal server', true]]);
 });
 
-test('GanDual: la prova dice cosa offre Cinejoy anche se Movy non ha il titolo, o perché non risponde', async () => {
+const brief = (videos) => italian(videos.map(({ from, quality, audio }) => [from, quality, audio])).map(([from, quality, audio]) => `${from} ${quality} ${audio}`);
+const fhd = { manifest: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080\n1080.m3u8\n' };
+/** Ricerca con Cinejoy disponibile e le scelte della pagina: `videos` sono i siti in ordine, con "-" quelli spenti. */
+const mixed = async ({ videos = ['movy', 'cinejoy'], both, found, cinejoy = true, sites = limited, id, patience }) => {
+  const choice = { id: 'gandual', enabled: true, both, videos: videos.map((name) => ({ id: name.replace('-', ''), enabled: !name.startsWith('-') })) };
+  const sources = SOURCES.map((source) => (source.id === 'gandual' && patience ? new GanDual({ patience }) : source));
+  return setup({ env, sites, sources, saved: { sources: [choice] }, extractor: easyProxy({ found, cinejoy }) }).search.one('gandual', film(id));
+};
+
+test('GanDual: Cinejoy aggiunge ciò che manca a Movy, con una misura propria', async () => {
+  const videos = await mixed({ found: fhd });
+  assert.deepEqual(brief(videos), ['Cinejoy 2160p ITA,originale', 'Movy 1080p ITA,originale']);
+  const { video, media_key: title, video_fingerprint: file, resolution } = videos[0].pair;
+  assert.deepEqual([video, resolution], [{ extractor: 'cinejoy', d: 'https://cinejoy.pk/watch/movie/27205?server=Light', warp: 'off' }, 2160]);
+  const digest = (text, length) => createHash('sha1').update(text).digest('hex').slice(0, length);
+  const page = 'cinejoy|https://cinejoy.pk/watch/movie/27205';
+  assert.deepEqual([title, file], [digest(page, 24), digest(`video|${page}?server=Light`, 20)]);
+  assert.deepEqual(brief(await mixed({ id: '555' })), ['Cinejoy 2160p ITA,originale', 'Cinejoy 1080p ITA,originale'], 'Movy non ha il titolo');
+  assert.deepEqual(brief(await mixed({ id: '555', sites: noItalian })), ['Cinejoy 2160p ENG', 'Cinejoy 1080p ENG'], 'senza italiano resta l\'originale');
+});
+
+test('GanDual: ordine e scelta dei siti video', async () => {
+  const names = async (options) => brief(await mixed(options)).map((text) => text.split(' ITA')[0]);
+  assert.deepEqual(await names({}), ['Movy 2160p', 'Movy 1080p']);
+  assert.deepEqual(await names({ videos: ['cinejoy', 'movy'] }), ['Cinejoy 2160p', 'Cinejoy 1080p']);
+  assert.deepEqual(await names({ videos: ['movy', '-cinejoy'], found: fhd }), ['Movy 1080p']);
+  assert.deepEqual(await names({ videos: ['-movy', 'cinejoy'] }), ['Cinejoy 2160p', 'Cinejoy 1080p']);
+  assert.deepEqual(await names({ both: true }), ['Movy 2160p', 'Cinejoy 2160p', 'Movy 1080p', 'Cinejoy 1080p']);
+});
+
+test('GanDual: un sito lento o guasto non toglie i video dell\'altro', async () => {
+  const slow = async () => { await wait(300); return new Response('', { status: 500 }); };
+  const started = performance.now();
+  assert.equal((await mixed({ cinejoy: slow, patience: { first: 200, others: 50 } })).length, 2);
+  assert.ok(performance.now() - started < 250, 'non si aspetta chi è in ritardo');
+  const late = async () => { await wait(100); return easyProxy({ cinejoy: true })('http://x/extractor/video?host=cinejoy&d=https://cinejoy.pk/watch/movie/1', { headers: { 'x-api-password': PASSWORD } }); };
+  assert.equal((await mixed({ id: '555', cinejoy: late, patience: { first: 20, others: 20 } })).length, 2, 'se è l\'unico si aspetta');
+  const { search } = setup({ env });
+  assert.equal((await search.test('gandual', film('1'))).error.toString().includes('movy'), true, 'se falliscono tutti si legge il primo motivo');
+});
+
+test('GanDual: la prova chiede solo i siti accesi, e dice perché uno non risponde', async () => {
+  const notes = async (videos) => italian((await setup({ env, sites: noItalian, saved: { sources: [{ id: 'gandual', enabled: true, videos }] } }).search.test('gandual', film('555'))).notes);
+  const italianLine = 'Audio italiano di VixSrc: assente';
+  assert.deepEqual(await notes(), ['Movy, dopo 0 s: Non trovato', 'Cinejoy, dopo 0 s: EasyProxy, estrattore cinejoy: HTTP 500 All Cinejoy servers failed to return a valid stream', italianLine]);
+  assert.deepEqual(await notes([{ id: 'cinejoy', enabled: false }]), ['Movy, dopo 0 s: Non trovato', italianLine]);
   const asked = [];
-  const extractor = easyProxy();
-  const notes = async (query) => italian((await setup({ env, extractor: (url, options) => { asked.push(new URL(url).searchParams.get('d')); return extractor(url, options); } }).search.test('gandual', query)).notes);
-  assert.deepEqual(await notes(film('555')), ['Cinejoy, dopo 0 s: EasyProxy, estrattore cinejoy: HTTP 500 Cinejoy: All Cinejoy servers failed']);
-  await notes(episode('1396', 2, 3));
+  const extractor = (url, options) => { asked.push(new URL(url).searchParams.get('d')); return easyProxy()(url, options); };
+  await setup({ env, extractor }).search.one('gandual', episode('1396', 2, 3));
   assert.ok(asked.includes('https://cinejoy.pk/watch/tv/1396/2/3'));
-  const { search } = setup({ env, extractor });
-  await search.one('gandual', film());
-  assert.equal(asked.filter((page) => page?.includes('cinejoy')).length, 2, 'le ricerche delle app non lo chiedono');
 });
 
 test('GanDual: un avviso se il server ha perso parte dell\'audio italiano, e si può spegnere', async () => {
@@ -188,7 +230,7 @@ test('GanDual: compare solo se migliora VixSrc', async () => {
   assert.deepEqual(await offers({ sites: noItalian, extractor: easyProxy(only()) }), [''], 'senza italiano è meglio di niente');
   assert.deepEqual(await offers({ sites: noItalian, extractor: easyProxy(only('640x360')) }), [], 'sotto i 720p mai');
   const { error, videos, notes } = await setup({ env, sites: limited, extractor: easyProxy(only('1280x690')) }).search.test('gandual', film());
-  assert.deepEqual([error, videos.length, italian(notes).includes('Movy non migliora VixSrc: nessun video proposto')], [undefined, 0, true]);
+  assert.deepEqual([error, videos.length, italian(notes).includes('Niente di meglio di VixSrc: nessun video proposto')], [undefined, 0, true]);
 });
 
 test('GanDual: funziona anche con un EasyProxy che non indica il server', async () => {
@@ -204,7 +246,7 @@ test('GanDual: la preparazione misura ogni qualità, una volta sola', async () =
   assert.equal(search.prepared('gandual', film()), null);
   const [first, again] = await Promise.all([search.prepare('gandual', film()), search.prepare('gandual', film())]);
   assert.equal(first, again, 'due richieste uguali seguono lo stesso lavoro');
-  assert.deepEqual(await finished(search), [['2160p', 'ok', 'era già pronta'], ['1080p', 'ok', 'pronta']]);
+  assert.deepEqual(await finished(search), [['Movy 2160p', 'ok', 'era già pronta'], ['Movy 1080p', 'ok', 'pronta']]);
   assert.deepEqual(asked.map(({ resolution }) => resolution), [2160, 800]);
   assert.ok((await search.one('gandual', film())).every(({ note }) => italian(note) === 'Sincronia pronta'), 'il risultato di prima non resta in memoria');
 });
@@ -214,7 +256,7 @@ test('GanDual: una qualità che non si sincronizza non ferma le altre', async ()
   const { search } = setup({ env, sites: limited, saveTime: 0, extractor: easyProxy({ measure }) });
   await search.prepare('gandual', film());
   const rows = await finished(search);
-  assert.deepEqual(rows[0], ['2160p', 'error', 'EasyProxy, misura: HTTP 409 DUAL sync failed']);
+  assert.deepEqual(rows[0], ['Movy 2160p', 'error', 'EasyProxy, misura: HTTP 409 DUAL sync failed']);
   assert.match(rows[1][2], PREPARED);
 });
 
@@ -242,7 +284,7 @@ test('GanDual: preparazione dalla pagina', async () => {
   const headers = { cookie: login.headers.get('set-cookie').split(';')[0] };
   assert.deepEqual(await (await fetch(address, { headers })).json(), { running: false, rows: [] });
   const job = await (await fetch(address, { method: 'POST', headers })).json();
-  assert.deepEqual([job.running, job.rows.map(({ name }) => name)], [true, ['2160p', '1080p']]);
+  assert.deepEqual([job.running, job.rows.map(({ name }) => name)], [true, ['Movy 2160p', 'Movy 1080p']]);
   await finished(app.search);
   assert.equal((await (await fetch(address, { headers })).json()).running, false);
   assert.equal((await fetch(`${app.root}/api/prepare/gandual/movie/x`, { method: 'POST', headers })).status, 400);
@@ -255,7 +297,7 @@ test('EasyProxy: le richieste del server usano l\'indirizzo interno, i link quel
   const addresses = [];
   const extractor = (address, options) => { addresses.push(address); return easyProxy()(address, options); };
   const [video] = await setup({ env: { ...env, JANUSYNC_EASYPROXY_INTERNAL_URL: 'http://easyproxy:7860' }, extractor }).search.one('gandual', film());
-  assert.ok(addresses.length === 2 && addresses.every((address) => address.startsWith('http://easyproxy:7860/')));
+  assert.ok(addresses.length === 3 && addresses.every((address) => address.startsWith('http://easyproxy:7860/')));
   assert.ok(video.target.startsWith(`${BASE}/dual/`));
 });
 

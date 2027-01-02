@@ -133,8 +133,9 @@ export class Admin {
   /** Tutto ciò che la pagina mostra all'avvio e dopo ogni modifica. */
   #state(origin) {
     return {
-      sources: this.#search.sources().map(({ source: { id, name, description, site: usual, siteFixed = false }, enabled, missing, site, direct, canRelay }) => ({
-        id, name, description, enabled, active: enabled && !missing, missing: missing && MISSING[missing], site, usual, siteFixed, direct, canRelay,
+      sources: this.#search.sources().map(({ source: { id, name, description, site: usual, siteFixed = false, videos: sites }, enabled, missing, site, direct, canRelay, videos, both }) => ({
+        id, name, description, enabled, active: enabled && !missing, missing: missing && MISSING[missing], site, usual, siteFixed, direct, canRelay, both,
+        videos: videos?.map((entry) => ({ ...entry, name: sites.find(({ id: known }) => known === entry.id).name })),
       })),
       showOriginal: this.#config.showOriginal,
       checkAudio: this.#config.checkAudio,

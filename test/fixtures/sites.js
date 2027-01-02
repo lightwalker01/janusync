@@ -155,7 +155,7 @@ function movy({ pathname }) {
  * `measure` decide l'esito di una misura, `asked` raccoglie le coppie ricevute, `found` cambia la risposta dell'estrattore.
  * Con `broken` una misura salvata non evita gli errori dei passaggi successivi.
  */
-export function easyProxy({ archive = new Map(), measure = () => ({ status: 'ok', sync: { status: 'ok' } }), asked = [], found = {}, broken = false } = {}) {
+export function easyProxy({ archive = new Map(), measure = () => ({ status: 'ok', sync: { status: 'ok' } }), asked = [], found = {}, cinejoy, broken = false } = {}) {
   return async (address, { headers, method = 'GET', body }) => {
     const { pathname, searchParams } = new URL(address);
     if (headers['x-api-password'] !== 'segreta-e-lunga') return new Response('{}', { status: 401 });
@@ -178,8 +178,9 @@ export function easyProxy({ archive = new Map(), measure = () => ({ status: 'ok'
     if (!pathname.endsWith('/extractor/video')) return new Response('', { status: 404 });
     const page = searchParams.get('d').split('?')[0];
     if (searchParams.get('host') === 'cinejoy') {
-      if (page !== 'https://cinejoy.pk/watch/movie/27205') return Response.json({ error: 'Cinejoy: All Cinejoy servers failed' }, { status: 500 });
-      return Response.json({ destination_url: CINEJOY, request_headers: {}, source_page: `${page}?server=Nebula` });
+      if (!cinejoy) return Response.json({ error: 'All Cinejoy servers failed to return a valid stream' }, { status: 500 });
+      if (cinejoy === true) return Response.json({ destination_url: CINEJOY, request_headers: {}, source_page: `${page}?server=Light` });
+      return cinejoy();
     }
     if (page === 'https://www.movy.sx/movie/555' || page.includes('/tv/')) return Response.json({ error: 'Movy: title not available on any server' }, { status: 404 });
     if (page !== 'https://www.movy.sx/movie/27205') return new Response('Movy: no playable playlist https://api.example/x?seed=1', { status: 500 });
@@ -192,7 +193,7 @@ export function fakeInternet(overrides = {}) {
   const calls = [];
   const sites = {
     'api.themoviedb.org': tmdb, 'vixsrc.to': vixsrc, 'video.movy.example': movy,
-    'video.cinejoy.example': () => m3u8('#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="en",NAME="English",URI="en.m3u8"', ...variant(3840, 2160, 20000000, 'uhd.m3u8')),
+    'video.cinejoy.example': () => m3u8('#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="en",NAME="English",URI="en.m3u8"', ...variant(3840, 2160, 20000000, 'uhd.m3u8'), ...variant(1920, 1080, 6000000, 'fhd.m3u8')),
     'guardoseries.autos': guardoserie, 'uqload.vc': uqload, 'www.raiplay.it': raiplay,
     'loadm.cam': () => json({ url: 'https://s9.loadm-cdn.example.net/film/master.m3u8' }),
     's7.video-cdn.example.org': () => m3u8(...variant(1280, 720, 3000000, 'v.m3u8')),

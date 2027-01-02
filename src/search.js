@@ -45,14 +45,14 @@ export class Search {
 
   /**
    * Tutte le fonti nell'ordine scelto, con ciò che manca per usarle.
-   * `direct` è la scelta di non passare da EasyProxy, `canRelay` dice se oggi si può fare.
+   * `videos` e `both` sono i siti video di GanDual, `direct` è la scelta di non passare da EasyProxy, `canRelay` dice se oggi si può fare.
    */
   sources() {
-    return this.#config.sources.map(({ id, enabled, site, direct = false }) => {
+    return this.#config.sources.map(({ id, enabled, site, direct = false, videos, both }) => {
       const source = this.#sources.get(id);
       const missing = source.needsCookie && !this.#config.credential(id) ? 'cookie' : source.needsEasyProxy && !this.#easyproxy ? 'easyproxy' : undefined;
       const canRelay = Boolean(this.#easyproxy && source.ipBound && !source.needsEasyProxy);
-      return { source, enabled, missing, site: site || source.site, direct, canRelay };
+      return { source, enabled, missing, site: site || source.site, direct, canRelay, videos, both };
     });
   }
 
@@ -94,8 +94,8 @@ export class Search {
   async prepare(id, query) {
     const key = `${id}/${query.path}`;
     const videos = await this.#find(id, query);
-    return this.#preparation.start(key, videos.filter(({ pair }) => pair).map(({ pair, quality }) => ({
-      name: quality,
+    return this.#preparation.start(key, videos.filter(({ pair }) => pair).map(({ pair, from, quality }) => ({
+      name: [from, quality].filter(Boolean).join(' '),
       work: async () => {
         const { known } = await this.#measure(pair);
         this.#recent.delete(key);
@@ -178,8 +178,8 @@ export class Search {
     const started = performance.now();
     try {
       const videos = await this.#find(id, query);
-      step.videos = videos.map(({ quality, player, codecs, bitrate, size, audio, subtitles, note, pair }) => (
-        { quality, player, codecs, bitrate, size, audio, subtitles, note: this.#relayed(id) && !pair ? say`Through EasyProxy` : note }));
+      step.videos = videos.map(({ from, quality, player, codecs, bitrate, size, audio, subtitles, note, pair }) => (
+        { from, quality, player, codecs, bitrate, size, audio, subtitles, note: this.#relayed(id) && !pair ? say`Through EasyProxy` : note }));
       return videos;
     } catch (error) {
       step.error = error.text;
@@ -209,7 +209,7 @@ export class Search {
 
   /** Ciò che una fonte può usare durante una ricerca. */
   #context({ id }, query, { http, signal }) {
-    return { http, signal, title: () => this.#tmdb.title(query), cookie: this.#config.credential(id), easyproxy: this.#easyproxy, checkAudio: this.#config.checkAudio,
+    return { http, signal, choice: this.#config.sources.find((entry) => entry.id === id), title: () => this.#tmdb.title(query), cookie: this.#config.credential(id), easyproxy: this.#easyproxy, checkAudio: this.#config.checkAudio,
       // Un'altra fonte per lo stesso titolo, anche se spenta nell'elenco.
       other: (name) => this.#shared(this.#sources.get(name), query) };
   }

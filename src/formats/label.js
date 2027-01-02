@@ -4,8 +4,8 @@ const MAX_LANGUAGES = 5;
 
 export const isOriginal = ({ audio }) => audio.length > 0 && !audio.includes('ITA');
 
-/** Per esempio "VixSrc 1080p" o "Guardoserie 720p (originale)". */
-export const heading = (source, video, language) => [source.name, video.quality, isOriginal(video) && translate(say`(original)`, language)].filter(Boolean).join(' ');
+/** Per esempio "VixSrc 1080p", "GanDual Movy 2160p" o "Guardoserie 720p (originale)". */
+export const heading = (source, video, language) => [source.name, video.from, video.quality, isOriginal(video) && translate(say`(original)`, language)].filter(Boolean).join(' ');
 
 /** Caratteristiche del video, una riga per l'immagine e una per l'audio. */
 export function details({ player, codecs = [], bitrate, size, audio, subtitles = [], note }, language) {

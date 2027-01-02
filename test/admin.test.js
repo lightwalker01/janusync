@@ -190,6 +190,20 @@ test('impostazioni: valori sbagliati rifiutati senza cambiare nulla', async () =
   await other.end();
 });
 
+test('impostazioni: siti video di GanDual', async () => {
+  const other = await editable();
+  const choose = (videos, both) => other.send('PUT', 'settings', { sources: other.wanted.map((source) => (source.id === 'gandual' ? { ...source, videos, both } : source)) });
+  const both = [{ id: 'movy', enabled: true }, { id: 'cinejoy', enabled: true }];
+  const shown = async (videos, all) => { const { data: { sources: [{ videos: list, both: every }] } } = await choose(videos, all); return [...list.map(({ name, enabled }) => `${enabled ? '' : '-'}${name}`), every]; };
+  assert.deepEqual(await shown(undefined), ['Movy', 'Cinejoy', false], 'di partenza tutti e due');
+  assert.deepEqual(await shown([both[1], { id: 'movy', enabled: false }], true), ['Cinejoy', '-Movy', true]);
+  assert.deepEqual((await other.saved()).sources[0], { id: 'gandual', enabled: true, videos: [both[1], { id: 'movy', enabled: false }], both: true });
+  assert.deepEqual(await shown([both[1], both[1], { id: 'altro' }]), ['Cinejoy', 'Movy', false], 'doppioni e sconosciuti si ignorano');
+  const { status, data } = await choose(both.map((entry) => ({ ...entry, enabled: false })));
+  assert.deepEqual([status, data.error], [400, 'GanDual: lascia acceso almeno un sito per il video']);
+  await other.end();
+});
+
 test('impostazioni: una fonte legata all\'IP può non passare da EasyProxy', async () => {
   const env = { ...ENV, JANUSYNC_EASYPROXY_URL: 'https://casa.example', JANUSYNC_EASYPROXY_PASSWORD: 'segreta-e-lunga' };
   const other = await editable({ env, sites: { 'vixsrc.to': limitedVixsrc }, extractor: easyProxy() });
@@ -324,7 +338,7 @@ test('log tecnico: racconta richieste, accessi, riproduzioni e modifiche, senza 
   for (const expected of [
     /^info Login from /m, /^warning Login refused: wrong password/m, /^info GET api\.themoviedb\.org\/3\/movie\/27205: HTTP 200, \d+ ms$/m, /^info GET vixsrc\.to\/api\/movie\/27205: HTTP 200/m,
     /^info EasyProxy, movy extractor: HTTP 200/m, /^info VixSrc movie\/27205: \d+ videos/m, /^info Search movie\/27205: \d+ videos from 5 sources/m,
-    /^info Play gandual movie\/27205 2160p-ita: sent to EasyProxy\. Link "Prova", VLC\/3\.0$/m, /^info Play vixsrc movie\/27205 \w+: playlist sent/m,
+    /^info Play gandual movie\/27205 2160p-movy-ita: sent to EasyProxy\. Link "Prova", VLC\/3\.0$/m, /^info Play vixsrc movie\/27205 \w+: playlist sent/m,
     /^warning Refused a request with an unknown or revoked link$/m, /^info Settings: new link "TV"$/m, /^info Settings: link "TV" revoked$/m,
   ]) assert.match(text, expected);
   for (const secret of [ENV.TMDB_API_KEY, 'biscotto-riservato', 'segreta-e-lunga', KEY, PASSWORD, 'sbagliata', ...data.keys.map(({ links }) => links.addon.split('/').at(-2)), 'sx=', 'token']) assert.ok(!text.includes(secret), secret);

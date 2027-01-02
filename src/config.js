@@ -28,6 +28,12 @@ function siteOf(value, { name, site, siteFixed }) {
   return url.origin === new URL(site).origin ? undefined : url.origin;
 }
 
+/** Siti video di una fonte, nell'ordine scelto. Quelli nuovi entrano in fondo, accesi. */
+function videosOf(saved, known) {
+  const chosen = (Array.isArray(saved) ? saved : []).filter((entry, index, all) => known.some(({ id }) => id === entry?.id) && all.findIndex((other) => other?.id === entry.id) === index);
+  return [...chosen, ...known.filter(({ id }) => !chosen.some((entry) => entry.id === id))].map(({ id, enabled = true }) => ({ id, enabled: enabled === true }));
+}
+
 /** Impostazioni salvate in <cartella dati>/config.json, leggibile solo da JanuSync: contiene anche le credenziali inserite dalla pagina. */
 export class Config {
   #file;
@@ -69,6 +75,10 @@ export class Config {
     for (const [position, { id }] of sources.entries()) {
       if (!this.sources.some((entry) => entry.id === id)) this.sources.splice(position, 0, { id, enabled: true });
     }
+    this.sources = this.sources.map((entry) => {
+      const { videos } = sources.find(({ id }) => id === entry.id);
+      return videos ? { ...entry, videos: videosOf(entry.videos, videos) } : entry;
+    });
   }
 
   /** @param {'easyproxy'|'tmdb'|'altadefinizione'} id @returns {object|string|null} */
@@ -87,7 +97,8 @@ export class Config {
 
   /**
    * Fonti, nell'ordine ricevuto, versioni originali e controllo dell'audio italiano. Ogni fonte: `id`, `enabled`, `site` facoltativo,
-   * `direct` se il link legato all'IP non deve passare da EasyProxy.
+   * `direct` se il link legato all'IP non deve passare da EasyProxy,
+   * `videos` i suoi siti video e `both` se alla stessa qualità si mostrano tutti.
    */
   update({ sources, showOriginal, checkAudio }) {
     return this.#change(() => {
@@ -97,9 +108,12 @@ export class Config {
       return {
         showOriginal: showOriginal !== false,
         checkAudio: checkAudio !== false,
-        sources: wanted.map(({ id, enabled, site, direct }) => {
-          const chosen = siteOf(site, this.#known.find((source) => source.id === id));
-          return { id, enabled: enabled === true, ...(chosen && { site: chosen }), ...(direct === true && { direct }) };
+        sources: wanted.map(({ id, enabled, site, direct, videos, both }) => {
+          const source = this.#known.find((candidate) => candidate.id === id);
+          const chosen = siteOf(site, source);
+          const list = source.videos && videosOf(videos, source.videos);
+          if (list && !list.some((entry) => entry.enabled)) throw new SettingsError(say`${source.name}: leave at least one video site on`);
+          return { id, enabled: enabled === true, ...(chosen && { site: chosen }), ...(direct === true && { direct }), ...(list && { videos: list, both: both === true }) };
         }),
       };
     });

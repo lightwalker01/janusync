@@ -92,18 +92,25 @@ Con indirizzo e password di EasyProxy, dalla pagina o con `JANUSYNC_EASYPROXY_UR
 
 L'indirizzo usato da JanuSync (`JANUSYNC_EASYPROXY_INTERNAL_URL`), facoltativo, è quello usato dalle richieste di JanuSync quando è diverso da quello dei player: evita di passare da un proxy pubblico, che potrebbe chiudere le misure più lunghe. Gli indirizzi di EasyProxy sono gli unici che JanuSync contatta anche nella rete di casa, perché li sceglie l'utente. La password viaggia in un'intestazione e non finisce nei messaggi di errore.
 
-## GanDual Movy
+## GanDual
 
-Unisce il video di Movy, fino al 4K, e l'audio italiano di VixSrc. Il lavoro lo fa la funzione DUAL di EasyProxy: misura lo sfasamento fra le due fonti e serve un solo video. Ha `needsEasyProxy = true`: senza EasyProxy non compare. EasyProxy deve avere `ffmpeg`.
+Unisce il video di Movy o di Cinejoy, fino al 4K, e l'audio italiano di VixSrc. Il lavoro lo fa la funzione DUAL di EasyProxy: misura lo sfasamento fra le due fonti e serve un solo video. Ha `needsEasyProxy = true`: senza EasyProxy non compare. EasyProxy deve avere `ffmpeg`.
 
-1. L'estrattore `movy` di EasyProxy dà la playlist (`EasyProxy.extract`), JanuSync tiene le due qualità migliori, da 720p in su. Se il server principale di Movy, `miami`, non ha almeno il 1080p, EasyProxy interroga insieme gli altri, usa il migliore e dice quale ha risposto (`source_page`): il link per la riproduzione fissa quel server, perché un altro file può avere tempi diversi. Titolo, anno e ID IMDb viaggiano nell'indirizzo della pagina e servono solo ai server secondari. Con un EasyProxy che non indica il server si usa solo `miami`.
+1. Gli estrattori `movy` e `cinejoy` di EasyProxy danno la playlist (`EasyProxy.extract`), JanuSync tiene le due qualità migliori, da 720p in su. Se il server principale di Movy, `miami`, non ha almeno il 1080p, EasyProxy interroga insieme gli altri, usa il migliore e dice quale ha risposto (`source_page`): il link per la riproduzione fissa quel server, perché un altro file può avere tempi diversi. Titolo, anno e ID IMDb viaggiano nell'indirizzo della pagina e servono solo ai server secondari. Con un EasyProxy che non indica il server si usa solo `miami`.
 2. L'audio italiano si cerca con la fonte VixSrc, anche se spenta nell'elenco, riusando la sua ricerca.
 3. Se VixSrc ha l'italiano, restano solo le qualità superiori alla sua: a parità basta VixSrc, senza sincronia da misurare. "Prova titolo" spiega quando non resta nulla.
-4. Con l'italiano, `/play/…` manda a un link `/dual/manifest.m3u8?sx=` appena creato, con la pagina di Movy e il link audio firmato. L'audio lo trova JanuSync e non l'estrattore `vixsrc` di EasyProxy: da Codespaces quello è fermato da Cloudflare (30 dicembre 2026). Senza, resta il video con l'audio originale. Il link porta anche la lingua originale del titolo, letta da TMDB: EasyProxy offre quella accanto all'italiano e tralascia le altre.
+4. Con l'italiano, `/play/…` manda a un link `/dual/manifest.m3u8?sx=` appena creato, con la pagina del video e il link audio firmato. L'audio lo trova JanuSync e non l'estrattore `vixsrc` di EasyProxy: da Codespaces quello è fermato da Cloudflare (30 dicembre 2026). Senza, resta il video con l'audio originale. Il link porta anche la lingua originale del titolo, letta da TMDB: EasyProxy offre quella accanto all'italiano e tralascia le altre.
 
-In "Prova titolo", e solo lì, si chiede anche a **Cinejoy**: server, qualità e audio, per decidere come usarlo. Il suo estrattore può impiegare 45 secondi, quindi le note hanno un minuto di tempo (`NOTES_TIME` in `src/search.js`).
+Movy e **Cinejoy** si chiedono insieme (`VIDEOS` in `src/sources/gandual.js`). In Fonti si scelgono ordine e siti accesi (`videos` nelle impostazioni):
 
-EasyProxy archivia ogni misura nella propria cartella dei dati, dalla `v2.18.4-h4`. Prima usava un servizio esterno, `dualdb.realbestia.com`. La chiave comprende titolo, **qualità** e audio, quindi 4K e 1080p si misurano separatamente. `media_key`, `video_fingerprint` e `resolution` sono calcolati come in `services/proxy_dual.py`: se cambiano, le misure già fatte non si ritrovano. Per un server diverso da `miami` l'impronta del video comprende il suo nome.
+- Ogni qualità arriva dal primo sito che ce l'ha; con "Mostra entrambi a parità di qualità" (`both`) da tutti. Le qualità proposte restano le due migliori in assoluto.
+- Se intanto c'è già un video, il primo sito si aspetta 14 secondi e gli altri 8. Un sito lento o guasto non toglie i video dell'altro.
+- "Prendi il primo che risponde" non c'è di proposito: ogni sito ha file e misure propri, e lo stesso film sarebbe ora pronto, ora da misurare.
+- Cinejoy non ha un server principale: il link fissa sempre quello che ha risposto. Il suo 4K è in HEVC, che Chrome legge solo con una scheda video adatta; quello di Movy in H.264. Il bitrate che dichiara è uguale per film diversi, quindi non serve a scegliere.
+
+"Prova titolo" dice server, tempo, qualità e audio di ogni sito acceso. Per queste note c'è un minuto di tempo (`NOTES_TIME` in `src/search.js`).
+
+EasyProxy archivia ogni misura nella propria cartella dei dati, dalla `v2.18.4-h4`. Prima usava un servizio esterno, `dualdb.realbestia.com`. La chiave comprende titolo, **qualità** e audio, quindi 4K e 1080p si misurano separatamente. `media_key`, `video_fingerprint` e `resolution` sono calcolati come in `services/proxy_dual.py`: se cambiano, le misure già fatte non si ritrovano. Per un server di Movy diverso da `miami`, e per ogni server di Cinejoy, l'impronta del video comprende il suo nome.
 
 Lo stato della misura appare accanto a ogni video:
 
