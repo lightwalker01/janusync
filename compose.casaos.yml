@@ -3,7 +3,7 @@ name: janusync
 
 services:
   janusync:
-    image: ghcr.io/lightwalker01/janusync:beta
+    image: ghcr.io/lightwalker01/janusync:latest
     platform: linux/amd64
     container_name: janusync
     restart: unless-stopped
@@ -69,8 +69,8 @@ x-casaos:
     en_us: Movies and series with Italian audio, for Nuvio and Stremio
     it_it: Film e serie TV con audio italiano, per Nuvio e Stremio
   description:
-    en_us: Personal server that looks for movies and TV series on several sources and gives Nuvio and Stremio the best links. Beta version.
-    it_it: Server personale che cerca film e serie TV su più fonti e dà a Nuvio e Stremio i link migliori. Versione beta.
+    en_us: Personal server that looks for movies and TV series on several sources and gives Nuvio and Stremio the best links.
+    it_it: Server personale che cerca film e serie TV su più fonti e dà a Nuvio e Stremio i link migliori.
   tips:
     before_install:
       en_us: Choose JANUSYNC_PASSWORD before installing. TMDB key and EasyProxy are added later from the page, in Credentials.

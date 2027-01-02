@@ -178,7 +178,9 @@ L'immagine Docker occupa 75 MB su disco (29 da scaricare); appena avviato il con
 
 ## Immagini e versioni
 
-`verifica.yml` prova ogni modifica. Dai rami `fase-*`, se tutto riesce, pubblica su GHCR la stessa immagine provata, come `vX.Y.Z-beta.N` e `beta`. `X.Y.Z` è in `package.json`. Non esiste `latest` finché non c'è una versione stabile.
+`verifica.yml` prova ogni modifica. Dai rami `fase-*`, se tutto riesce, pubblica su GHCR la stessa immagine provata, come `vX.Y.Z-beta.N` e `beta`. `X.Y.Z` è in `package.json`.
+
+Una versione stabile esce a mano, da `stable`: **Actions → Release → Run workflow**. Il numero è in `package.json`, titolo e note in `CHANGELOG.md`. Il workflow rifà tutte le prove, pubblica l'immagine come `vX.Y.Z` e `latest`, poi crea tag e release. La prima modifica successiva porta il numero nuovo in `package.json` e nel changelog: con un numero già uscito la beta non si pubblica.
 
 L'immagine gira come utente 1000. Con `compose.casaos.yml` parte invece da root, perché CasaOS crea la cartella dei dati come root: `src/owner.js` la assegna all'utente 1000 e lascia i privilegi prima di leggere le impostazioni o aprire la porta. Servono solo `CHOWN`, `SETGID` e `SETUID`; il processo resta senza.
 

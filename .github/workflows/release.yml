@@ -1,0 +1,39 @@
+# Pubblica una versione stabile. Si avvia a mano da `stable`, dopo aver unito le PR che ne fanno parte.
+# Numero da package.json, titolo e note da CHANGELOG.md. Rifà tutte le prove, pubblica l'immagine
+# come :vX.Y.Z e :latest, poi crea tag e release.
+name: Release
+on:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: release }
+
+jobs:
+  note:
+    if: github.ref == 'refs/heads/stable'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Titolo, note e numero mai usato
+        run: |
+          .github/scripts/note.sh >> "$GITHUB_STEP_SUMMARY"
+          version=v$(node -p 'require("./package.json").version')
+          if git ls-remote --exit-code --tags origin "$version"; then echo "::error::La $version esiste già: serve un numero nuovo in package.json"; exit 1; fi
+  immagine:
+    needs: note
+    permissions: { contents: read, packages: write }
+    uses: ./.github/workflows/verifica.yml
+    with: { release: true }
+  release:
+    needs: immagine
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag e release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          .github/scripts/note.sh > note.md
+          gh release create "v$(node -p 'require("./package.json").version')" --target "$GITHUB_SHA" --latest \
+            --title "$(head -n 1 note.md)" --notes "$(tail -n +2 note.md)"

@@ -2,13 +2,15 @@
 # Dai rami fase-*, se tutto riesce, pubblica la stessa immagine appena provata:
 #   ghcr.io/lightwalker01/janusync:vX.Y.Z-beta.N (fissa) e :beta (l'ultima)
 # X.Y.Z è in package.json, N il numero di questa esecuzione: cresce sempre, anche con salti.
+# Chiamata da "Release" pubblica invece :vX.Y.Z e :latest.
 name: Verifica
 on:
   push: { branches: [stable, 'fase-*'] }
   pull_request: { branches: [stable] }
   workflow_dispatch:
+  workflow_call: { inputs: { release: { type: boolean, default: false } } }
 permissions: { contents: read, packages: write }
-concurrency: { group: "verifica-${{ github.ref }}", cancel-in-progress: true }
+concurrency: { group: "verifica-${{ github.ref }}-${{ inputs.release }}", cancel-in-progress: true }
 
 jobs:
   verifica:
@@ -25,7 +27,10 @@ jobs:
       - run: npm test
       - name: Versione della beta
         if: env.BETA == 'true'
-        run: npm pkg set version="$(npm pkg get version | tr -d '"')-beta.$GITHUB_RUN_NUMBER"
+        run: |
+          version=$(npm pkg get version | tr -d '"')
+          if git ls-remote --exit-code --tags origin "v$version"; then echo "::error::La v$version è già uscita: serve un numero nuovo in package.json"; exit 1; fi
+          npm pkg set version="$version-beta.$GITHUB_RUN_NUMBER"
       - name: Immagine Docker
         run: |
           docker compose up --detach --build --wait
@@ -50,7 +55,7 @@ jobs:
       - name: Compose di CasaOS, con la cartella dei dati creata da root
         run: |
           docker compose down
-          docker tag janusync "$IMAGE:beta"
+          docker tag janusync "$IMAGE:latest"
           casaos() { docker compose --file compose.casaos.yml "$@"; }
           # La schermata di CasaOS aggiunge sempre un limite di memoria: il file deve restare valido.
           echo '{ services: { janusync: { deploy: { resources: { limits: { memory: 1024M } } } } } }' > limite.yml
@@ -62,13 +67,14 @@ jobs:
           grep -q '^Uid: 1000 1000 1000 1000$' stato.txt
           grep -q '^CapEff: 0*$' stato.txt
           casaos down
-      - name: Pubblica la beta
-        if: env.BETA == 'true'
-        env: { TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+      - name: Pubblica l'immagine
+        if: env.BETA == 'true' || inputs.release
+        env: { TOKEN: '${{ github.token }}', LAST: "${{ inputs.release && 'latest' || 'beta' }}" }
         run: |
           version=v$(npm pkg get version | tr -d '"')
           docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
-          docker tag janusync "$IMAGE:$version"
-          docker push "$IMAGE:$version"
-          docker push "$IMAGE:beta"
-          echo "Immagine pubblicata: \`$IMAGE:$version\`, anche come \`:beta\`" >> "$GITHUB_STEP_SUMMARY"
+          for tag in "$version" "$LAST"; do
+            docker tag janusync "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done
+          echo "Immagine pubblicata: \`$IMAGE:$version\`, anche come \`:$LAST\`" >> "$GITHUB_STEP_SUMMARY"
