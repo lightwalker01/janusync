@@ -1,21 +1,31 @@
+# Test, immagine Docker e prove sul container.
+# Dai rami fase-*, se tutto riesce, pubblica la stessa immagine appena provata:
+#   ghcr.io/lightwalker01/janusync:vX.Y.Z-beta.N (fissa) e :beta (l'ultima)
+# X.Y.Z è in package.json, N il numero di questa esecuzione: cresce sempre, anche con salti.
 name: Verifica
 on:
   push: { branches: [stable, 'fase-*'] }
   pull_request: { branches: [stable] }
   workflow_dispatch:
-permissions: { contents: read }
+permissions: { contents: read, packages: write }
 concurrency: { group: "verifica-${{ github.ref }}", cancel-in-progress: true }
 
 jobs:
   verifica:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env: { MAX_MB: 90 }
+    env:
+      MAX_MB: 90
+      IMAGE: ghcr.io/lightwalker01/janusync
+      BETA: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fase-') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: npm test
+      - name: Versione della beta
+        if: env.BETA == 'true'
+        run: npm pkg set version="$(npm pkg get version | tr -d '"')-beta.$GITHUB_RUN_NUMBER"
       - name: Immagine Docker
         run: |
           docker compose up --detach --build --wait
@@ -37,3 +47,28 @@ jobs:
           [ "$before" = "$(key)" ]
           docker compose stop --timeout 5
           [ "$(docker inspect janusync --format '{{.State.ExitCode}}')" = 0 ]
+      - name: Compose di CasaOS, con la cartella dei dati creata da root
+        run: |
+          docker compose down
+          docker tag janusync "$IMAGE:beta"
+          casaos() { docker compose --file compose.casaos.yml "$@"; }
+          # La schermata di CasaOS aggiunge sempre un limite di memoria: il file deve restare valido.
+          echo '{ services: { janusync: { deploy: { resources: { limits: { memory: 1024M } } } } } }' > limite.yml
+          casaos --file limite.yml config --quiet
+          casaos up --detach --pull never --wait
+          curl --fail --silent http://localhost:7979/health
+          [ "$(sudo stat --format %u /DATA/AppData/janusync/config.json)" = 1000 ]
+          docker exec janusync grep -E '^(Uid|CapEff)' /proc/1/status | tr '\t' ' ' | tee stato.txt
+          grep -q '^Uid: 1000 1000 1000 1000$' stato.txt
+          grep -q '^CapEff: 0*$' stato.txt
+          casaos down
+      - name: Pubblica la beta
+        if: env.BETA == 'true'
+        env: { TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: |
+          version=v$(npm pkg get version | tr -d '"')
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+          docker tag janusync "$IMAGE:$version"
+          docker push "$IMAGE:$version"
+          docker push "$IMAGE:beta"
+          echo "Immagine pubblicata: \`$IMAGE:$version\`, anche come \`:beta\`" >> "$GITHUB_STEP_SUMMARY"

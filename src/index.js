@@ -4,12 +4,14 @@ import { installLinks } from './formats/links.js';
 import { Journal, logged } from './journal.js';
 import { say, translate } from './lib/i18n.js';
 import { Transport } from './net/transport.js';
+import { leaveRoot } from './owner.js';
 import { Search } from './search.js';
 import { SOURCES } from './sources/index.js';
 import { Tmdb } from './tmdb.js';
 
-const { JANUSYNC_DATA = 'data', JANUSYNC_PORT = '7979', JANUSYNC_URL = '' } = process.env;
+const { JANUSYNC_DATA = 'data', JANUSYNC_PORT = '7979', JANUSYNC_URL = '', JANUSYNC_USER } = process.env;
 
+leaveRoot(JANUSYNC_DATA, JANUSYNC_USER);
 const config = await Config.load(JANUSYNC_DATA, SOURCES);
 const tell = (text) => translate(text, config.language);
 

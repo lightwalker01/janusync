@@ -27,7 +27,10 @@ test('senza la chiave giusta non risponde nulla', async () => {
 test('addon: manifest e permesso per gli altri siti', async () => {
   const response = await fetch(`${app.base}/manifest.json`);
   assert.equal(response.headers.get('access-control-allow-origin'), '*');
-  assert.deepEqual((await response.json()).types, ['movie', 'series']);
+  const { types, name, logo } = await response.json();
+  assert.deepEqual([types, name, logo], [['movie', 'series'], 'JanuSync', `${app.root}/web/icon.png`]);
+  const image = await fetch(logo);
+  assert.deepEqual([image.status, image.headers.get('content-type')], [200, 'image/png']);
 });
 
 test('addon: un film da più fonti, nell\'ordine scelto', async () => {

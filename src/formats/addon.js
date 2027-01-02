@@ -1,8 +1,8 @@
 import { details, heading } from './label.js';
 import { subtitleList, videoName } from './links.js';
 
-export const addonManifest = ({ version, description }) => ({
-  id: 'lightwalker01.janusync', version, name: 'JanuSync', description,
+export const addonManifest = ({ version, name, logo, description }) => ({
+  id: 'lightwalker01.janusync', version, name, logo, description,
   resources: ['stream'], types: ['movie', 'series'], idPrefixes: ['tt', 'tmdb:'], catalogs: [],
 });
 

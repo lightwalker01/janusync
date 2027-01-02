@@ -3,8 +3,8 @@ import { subtitleList } from './links.js';
 
 const AUTHOR = 'lightwalker01';
 
-export const pluginManifest = ({ version, description }, sources) => ({
-  name: 'JanuSync', version, description, author: AUTHOR,
+export const pluginManifest = ({ version, name, description }, sources) => ({
+  name, version, description, author: AUTHOR,
   scrapers: sources.map((source) => ({
     id: `janusync-${source.id}`, name: source.name, description: source.description, version, author: AUTHOR,
     filename: `${source.id}.js`, supportedTypes: ['movie', 'tv'], enabled: true, contentLanguage: ['it'],

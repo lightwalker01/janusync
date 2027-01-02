@@ -17,6 +17,7 @@ flowchart LR
 | Modulo | Compito |
 | --- | --- |
 | `src/index.js` | Avvio, arresto, comando `links` |
+| `src/owner.js` | Nel container avviato da root: cartella dei dati all'utente normale, poi via i privilegi |
 | `src/app.js` | Indirizzi HTTP e controllo della chiave |
 | `src/admin.js` | Indirizzi della pagina: accesso, impostazioni, prova di un titolo |
 | `src/status.js` | Stato del server per chiunque apra la pagina |
@@ -63,6 +64,7 @@ HTML, CSS e JavaScript senza librerie, letti in memoria all'avvio. Caratteri Red
 - **Accesso:** password propria, distinta dalle chiavi dei link. Sessione di 12 ore in un cookie `HttpOnly` e `SameSite=Strict`; dopo 10 errori si attende fino a 10 minuti. Le risposte della pagina non sono leggibili da altri siti.
 - **Fonti:** accese o spente, ordine, sito e, per quelle legate all'IP, passaggio da EasyProxy. Ogni modifica si salva da sola con `PUT /api/settings`, che riceve l'elenco completo. Un sito deve essere un nome pubblico in HTTPS; se è quello predefinito non si salva, così segue gli aggiornamenti. Con `siteFixed = true` nella classe non si può cambiare.
 - **Link personali:** `POST /api/keys` ne crea uno, `DELETE /api/keys/<id>` lo revoca subito. Uno per dispositivo permette di revocarne uno solo; l'ultimo non si può togliere.
+- **Nome nelle app:** `PUT /api/name` cambia quello di addon e plugin; vuoto torna "JanuSync". Il logo è `/web/icon.png`, aperto a tutti.
 - **Credenziali:** `PUT /api/credentials/<id>` salva o sostituisce, `DELETE` toglie; `<id>` è `easyproxy`, `tmdb` o `altadefinizione`. Valgono subito. Una variabile d'ambiente ha la precedenza: non si salva e dalla pagina non si cambia. I valori non tornano mai alla pagina, tranne gli indirizzi di EasyProxy; se un indirizzo cambia, la password va riscritta, altrimenti basterebbe indicare un altro server per leggerla. Il cookie invece segue l'indirizzo della sua fonte. `GET /api/checks` dice se EasyProxy e TMDB le accettano, e perché no.
 - **Ultime ricerche:** `GET /api/searches` dà le ultime 100, con chi le ha chieste (addon, plugin o Prova titolo), il link personale e, per ogni fonte, tempo, errore e video. Plugin e pagina chiedono una fonte alla volta: le richieste per lo stesso titolo entro 15 secondi stanno nella stessa ricerca.
 - **Log tecnico:** `GET /api/log?after=<id>` dà le righe nuove, fra le ultime 1000: richieste ai siti, a TMDB e a EasyProxy, riproduzioni, accessi, modifiche ed errori. Sono le stesse del terminale. Di un indirizzo resta solo il server, più il percorso per il sito della fonte e TMDB. I valori riservati in uso si coprono comunque. Un video con link diretto non passa da JanuSync, quindi la sua riproduzione non compare.
@@ -99,7 +101,7 @@ Unisce il video di Movy, fino al 4K, e l'audio italiano di VixSrc. Il lavoro lo 
 3. Se VixSrc ha l'italiano, restano solo le qualità superiori alla sua: a parità basta VixSrc, senza sincronia da misurare. "Prova titolo" spiega quando non resta nulla.
 4. Con l'italiano, `/play/…` manda a un link `/dual/manifest.m3u8?sx=` appena creato, con la pagina di Movy e il link audio firmato. L'audio lo trova JanuSync e non l'estrattore `vixsrc` di EasyProxy: da Codespaces quello è fermato da Cloudflare (30 dicembre 2026). Senza, resta il video con l'audio originale. Il link porta anche la lingua originale del titolo, letta da TMDB: EasyProxy offre quella accanto all'italiano e tralascia le altre.
 
-EasyProxy archivia ogni misura su un servizio esterno, `dualdb.realbestia.com`, configurabile con la sua variabile `DUAL_OFFSET_URL`. La chiave comprende titolo, **qualità** e audio, quindi 4K e 1080p si misurano separatamente. `media_key`, `video_fingerprint` e `resolution` sono calcolati come in `services/proxy_dual.py`: se cambiano, le misure già fatte non si ritrovano. Per un server diverso da `miami` l'impronta del video comprende il suo nome.
+EasyProxy archivia ogni misura nella propria cartella dei dati, dalla `v2.18.4-h4`. Prima usava un servizio esterno, `dualdb.realbestia.com`. La chiave comprende titolo, **qualità** e audio, quindi 4K e 1080p si misurano separatamente. `media_key`, `video_fingerprint` e `resolution` sono calcolati come in `services/proxy_dual.py`: se cambiano, le misure già fatte non si ritrovano. Per un server diverso da `miami` l'impronta del video comprende il suo nome.
 
 Lo stato della misura appare accanto a ogni video:
 
@@ -173,6 +175,12 @@ Misure del 28 dicembre 2026, siti simulati con 20 ms di ritardo a richiesta:
 | Memoria massima | 431 MB | 46 MB |
 
 L'immagine Docker occupa 75 MB su disco (29 da scaricare); appena avviato il container usa 19 MB di memoria. La verifica automatica fallisce oltre 90 MB su disco.
+
+## Immagini e versioni
+
+`verifica.yml` prova ogni modifica. Dai rami `fase-*`, se tutto riesce, pubblica su GHCR la stessa immagine provata, come `vX.Y.Z-beta.N` e `beta`. `X.Y.Z` è in `package.json`. Non esiste `latest` finché non c'è una versione stabile.
+
+L'immagine gira come utente 1000. Con `compose.casaos.yml` parte invece da root, perché CasaOS crea la cartella dei dati come root: `src/owner.js` la assegna all'utente 1000 e lascia i privilegi prima di leggere le impostazioni o aprire la porta. Servono solo `CHOWN`, `SETGID` e `SETUID`; il processo resta senza.
 
 ## Provenienza delle fonti
 

@@ -72,6 +72,7 @@ function draw(state, focus) {
     save: (change, options) => save(() => send('settings', 'PUT', change(current)), options),
   }));
   $('keys').replaceChildren(...state.keys.map((key) => keyCard(key, state.keys.length === 1, (id) => save(() => send(`keys/${id}`, 'DELETE')))));
+  $('name-form').elements.name.value = state.appName;
   $('credential-list').replaceChildren(...credentialCards(state.credentials, async (id, values) => {
     const saved = await save(() => send(`credentials/${id}`, values ? 'PUT' : 'DELETE', values), { focus: `${id}-edit`, keep: true });
     if (saved) readChecks();
@@ -151,6 +152,11 @@ $('key-form').onsubmit = async (event) => {
   event.preventDefault();
   const form = event.target;
   if (await save(() => send('keys', 'POST', { name: form.elements.name.value }))) form.reset();
+};
+
+$('name-form').onsubmit = (event) => {
+  event.preventDefault();
+  save(() => send('name', 'PUT', { name: event.target.elements.name.value }), { keep: true });
 };
 
 $('searches-refresh').onclick = readSearches;
