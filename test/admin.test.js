@@ -27,7 +27,7 @@ test('la pagina e i suoi file si aprono senza permessi per gli altri siti', asyn
     const response = await fetch(`${app.root}/${path}`);
     assert.ok(response.ok && response.headers.get('content-type').startsWith(type), path);
     assert.equal(response.headers.get('access-control-allow-origin'), null);
-    if (!path) assert.match(response.headers.get('content-security-policy'), /default-src 'none'; script-src 'self';.*frame-ancestors 'none'/);
+    if (!path) assert.match(response.headers.get('content-security-policy'), /default-src 'none'; script-src 'self';.*connect-src 'self' http: https:; media-src 'self' http: https:;.*frame-ancestors 'none'/);
   }
   assert.equal((await fetch(`${app.root}/web/../config.js`)).status, 404);
 });
@@ -330,6 +330,20 @@ test('log tecnico: racconta richieste, accessi, riproduzioni e modifiche, senza 
   for (const secret of [ENV.TMDB_API_KEY, 'biscotto-riservato', 'segreta-e-lunga', KEY, PASSWORD, 'sbagliata', ...data.keys.map(({ links }) => links.addon.split('/').at(-2)), 'sx=', 'token']) assert.ok(!text.includes(secret), secret);
   const { lines: fresh } = (await other.send('GET', `log?after=${lines.at(-2).id}`)).data;
   assert.deepEqual(fresh.map(({ id }) => id), [lines.at(-1).id], 'la pagina chiede solo le righe nuove');
+  await other.end();
+});
+
+test('nome nelle app: vale per addon e plugin, resta dopo un riavvio e vuoto torna quello predefinito', async () => {
+  const other = await editable();
+  const shown = () => Promise.all(['manifest.json', 'nuvio/manifest.json'].map(async (file) => (await (await fetch(`${other.base}/${file}`)).json()).name));
+  const { data } = await other.send('PUT', 'name', { name: '  JanuSync |\u0000 Casa 🌐 ' });
+  assert.equal(data.appName, 'JanuSync | Casa 🌐');
+  assert.deepEqual(await shown(), ['JanuSync | Casa 🌐', 'JanuSync | Casa 🌐']);
+  assert.equal((await other.saved()).appName, 'JanuSync | Casa 🌐');
+  await other.send('PUT', 'language', { language: 'it' });
+  assert.equal((await other.saved()).appName, 'JanuSync | Casa 🌐', 'le altre modifiche non lo toccano');
+  await other.send('PUT', 'name', { name: ' ' });
+  assert.deepEqual(await shown(), ['JanuSync', 'JanuSync']);
   await other.end();
 });
 

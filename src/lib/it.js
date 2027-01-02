@@ -139,6 +139,8 @@ export const italian = {
   'New link for': 'Nuovo link per',
   'Living room TV': 'TV del salotto',
   'Create': 'Crea',
+  'Name in the apps': 'Nome nelle app',
+  'An app that already has the addon keeps the old name until you install it again from the same link.': 'Un\'app che ha già l\'addon tiene il vecchio nome finché non lo reinstalli dallo stesso link.',
   'Copy addon': 'Copia addon',
   'Copy plugin': 'Copia plugin',
   'Copied': 'Copiato',

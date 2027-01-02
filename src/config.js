@@ -8,6 +8,9 @@ import { LANGUAGES, say } from './lib/i18n.js';
 const VERSION = 2;
 const MAX_KEYS = 20;
 const MAX_NAME = 40;
+const APP_NAME = 'JanuSync';
+/** Nome scritto dall'utente, senza caratteri invisibili. */
+const cleanName = (name) => String(name ?? '').replace(/\p{C}/gu, '').trim().slice(0, MAX_NAME);
 const newKey = (name) => ({ id: randomBytes(4).toString('hex'), name, value: randomBytes(20).toString('hex') });
 // Password facile da leggere e da scrivere sul telefono: niente i, l, o, 0 e 1.
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -48,13 +51,14 @@ export class Config {
     return config;
   }
 
-  constructor(file, { keys = [newKey('Main')], sources: saved = [], showOriginal = true, checkAudio = true, language = 'en', password = newPassword(), credentials = {}, version = VERSION }, sources, env) {
+  constructor(file, { keys = [newKey('Main')], sources: saved = [], showOriginal = true, checkAudio = true, language = 'en', appName = APP_NAME, password = newPassword(), credentials = {}, version = VERSION }, sources, env) {
     this.#file = file;
     this.#known = sources;
     this.keys = keys;
     this.showOriginal = showOriginal;
     this.checkAudio = checkAudio;
     this.language = Object.hasOwn(LANGUAGES, language) ? language : 'en';
+    this.appName = appName;
     this.#password = password;
     this.password = env.JANUSYNC_PASSWORD || password;
     this.#credentials = new Credentials(credentials, env);
@@ -109,9 +113,12 @@ export class Config {
     });
   }
 
+  /** Nome di addon e plugin nelle app. Vuoto: quello predefinito. */
+  rename(name) { return this.#change(() => ({ appName: cleanName(name) || APP_NAME })); }
+
   addKey(name) {
     return this.#change(({ keys }) => {
-      const clean = String(name ?? '').replace(/\p{C}/gu, '').trim().slice(0, MAX_NAME);
+      const clean = cleanName(name);
       if (!clean) throw new SettingsError(say`enter a name, for example the device`);
       if (keys.some((key) => key.name.toLowerCase() === clean.toLowerCase())) throw new SettingsError(say`there is already a link for ${clean}`);
       if (keys.length >= MAX_KEYS) throw new SettingsError(say`you can have at most ${MAX_KEYS} links`);
@@ -132,8 +139,8 @@ export class Config {
   /** Una modifica alla volta, e in memoria solo dopo averla scritta: file e server non si separano mai. */
   #change(decide) {
     const work = this.#queue.then(async () => {
-      const { keys, sources, showOriginal, checkAudio, language } = this;
-      const { credentials, ...next } = { keys, sources, showOriginal, checkAudio, language, credentials: this.#credentials.saved, ...decide(this) };
+      const { keys, sources, showOriginal, checkAudio, language, appName } = this;
+      const { credentials, ...next } = { keys, sources, showOriginal, checkAudio, language, appName, credentials: this.#credentials.saved, ...decide(this) };
       await this.#write({ ...next, credentials });
       Object.assign(this, next);
       this.#credentials.saved = credentials;

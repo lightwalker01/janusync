@@ -14,9 +14,9 @@ const MAX_FAILURES = 10;
 const FAILURES_WINDOW = 10 * 60_000;
 const COOKIE = 'janusync';
 const MISSING = { cookie: say`The cookie of your account is missing`, easyproxy: say`EasyProxy is needed` };
-// Video e dati anche da altri siti: servono alla prova sul dispositivo. Il codice solo da qui.
+// Video e dati anche da altri siti: servono alla prova sul dispositivo, e in casa EasyProxy è in HTTP. Il codice solo da qui.
 const PAGE_HEADERS = {
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' https:; media-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self' http: https:; media-src 'self' http: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'Cache-Control': 'no-cache',
 };
 
@@ -32,6 +32,7 @@ const FILES = new Map([
   ['/web/logo-large.svg', file('logo-large.svg', 'image/svg+xml')],
   ['/web/logo.svg', file('logo.svg', 'image/svg+xml')],
   ['/web/icon.svg', file('icon.svg', 'image/svg+xml')],
+  ['/web/icon.png', file('icon.png', 'image/png')], // per le app, che non leggono SVG
   ...['display', 'text', 'mono'].map((name) => [`/web/fonts/${name}.woff2`, font(name)]),
 ]);
 
@@ -68,6 +69,7 @@ export class Admin {
     if (path.startsWith('/api/prepare/') && (method === 'GET' || method === 'POST')) return this.#prepare(path.split('/').slice(3), method === 'POST');
     if (method === 'PUT' && path === '/api/settings') return this.#change(request, origin, (body) => this.#config.update(body), () => `sources, active now: ${this.#search.active().map(({ name }) => name).join(', ') || 'none'}`);
     if (method === 'PUT' && path === '/api/language') return this.#change(request, origin, ({ language }) => this.#config.speak(language), () => `language ${this.#config.language}`);
+    if (method === 'PUT' && path === '/api/name') return this.#change(request, origin, ({ name }) => this.#config.rename(name), () => `name in the apps "${this.#config.appName}"`);
     if (method === 'POST' && path === '/api/keys') return this.#change(request, origin, ({ name }) => this.#config.addKey(name), () => `new link "${this.#config.keys.at(-1).name}"`);
     if (method === 'DELETE' && path.startsWith('/api/keys/')) {
       const id = path.slice('/api/keys/'.length);
@@ -137,6 +139,7 @@ export class Admin {
       showOriginal: this.#config.showOriginal,
       checkAudio: this.#config.checkAudio,
       language: this.#config.language,
+      appName: this.#config.appName,
       languages: LANGUAGES,
       credentials: this.#config.credentialSummary(),
       keys: this.#config.keys.map(({ id, name, value }) => ({ id, name, links: installLinks(`${origin}/${value}`) })),

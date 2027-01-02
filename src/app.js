@@ -74,10 +74,11 @@ export class App {
       return NOT_FOUND;
     }
     const base = `${origin}/${key}`;
+    const about = { ...ABOUT, name: this.#config.appName, logo: `${origin}/web/icon.png` };
 
-    if (area === 'manifest.json' && !rest.length) return json(addonManifest(ABOUT));
+    if (area === 'manifest.json' && !rest.length) return json(addonManifest(about));
     if (area === 'stream' && rest.length === 2) return this.#addonStreams(rest, base, link);
-    if (area === 'nuvio') return this.#nuvio(rest, base, link);
+    if (area === 'nuvio') return this.#nuvio(rest, base, link, about);
     if (area === 'play') return this.#playlist(rest, link, headers['user-agent']);
     return NOT_FOUND;
   }
@@ -96,9 +97,9 @@ export class App {
     return json({ streams: found.flatMap(({ source, videos }) => this.#list(addonStream, source, videos, query, base)) });
   }
 
-  async #nuvio([file = '', ...rest], base, link) {
+  async #nuvio([file = '', ...rest], base, link, about) {
     const active = this.#search.active();
-    if (file === 'manifest.json' && !rest.length) return json(pluginManifest(ABOUT, active));
+    if (file === 'manifest.json' && !rest.length) return json(pluginManifest(about, active));
     const source = active.find(({ id }) => id === file.replace(/\.js$/, ''));
     if (!source) return rest.length ? json({ streams: [] }) : NOT_FOUND;
     if (!rest.length) return file.endsWith('.js') ? text(pluginCode(source, base), 'text/javascript; charset=utf-8') : NOT_FOUND;
