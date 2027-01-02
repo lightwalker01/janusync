@@ -22,6 +22,12 @@ const readable = (error) => { if (error instanceof SourceError) return { error }
 const digest = (text, length) => createHash('sha1').update(text).digest('hex').slice(0, length);
 const lines = ({ quality }) => Number.parseInt(quality, 10) || 0;
 const resolutions = ({ variants }) => variants.map(({ width, height, codecs, bandwidth }) => `${width}x${height} ${codecs.join('/')} ${(bandwidth / 1e6).toFixed(1)} Mbps`).join(', ') || say`not declared`;
+const lowered = (headers) => Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]));
+/** Formato dei pezzi: l'HEVC in MPEG-TS lo leggono meno player. */
+async function pieces({ master: { variants: [best] }, headers }, http) {
+  const answer = best && await http.media(best.url, { headers: lowered(headers) }).catch(readable);
+  return answer?.text ? (answer.text.includes('#EXT-X-MAP') ? 'fMP4' : 'MPEG-TS') : say`not declared`;
+}
 const sounds = (master) => master.languages('AUDIO').join(', ') || say`no separate track`;
 const describe = ({ quality, codecs, bandwidth }) => ({ container: 'hls', quality, codecs, bitrate: bandwidth });
 
@@ -82,15 +88,16 @@ export class GanDual {
     const [opened, italian] = await Promise.all([Promise.all(GanDual.#chosen(context).map(async (site) => {
       const started = performance.now();
       const video = await this.#open(site, query, context).catch(readable);
-      return { site, seconds: Math.round((performance.now() - started) / 1000), ...video };
+      const seconds = Math.round((performance.now() - started) / 1000);
+      return { site, seconds, ...video, format: video?.master && await pieces(video, context.http) };
     })), GanDual.#italian(context)]);
     const started = performance.now();
     const check = italian && context.checkAudio ? await lostAudio(italian, context.http) : null;
     const ms = Math.round(performance.now() - started);
     const found = opened.filter(({ master }) => master);
     return [
-      ...opened.flatMap(({ site: { name }, seconds, error, master, server }) => (master
-        ? [say`${name} server: ${server ?? say`not declared`}, ${seconds} s`, say`${name} qualities: ${resolutions(master)}`, say`${name} audio: ${sounds(master)}`]
+      ...opened.flatMap(({ site: { name }, seconds, error, master, server, format }) => (master
+        ? [say`${name} server: ${server ?? say`not declared`}, ${seconds} s`, say`${name} qualities: ${resolutions(master)}`, say`${name} segments: ${format}`, say`${name} audio: ${sounds(master)}`]
         : [say`${name}, after ${seconds} s: ${error?.text ?? say`Not found`}`])),
       italian ? say`VixSrc Italian audio: available, ${italian.quality || say`quality not declared`}` : say`VixSrc Italian audio: missing`,
       check && say`Italian audio check: ${check.lost} of ${check.total} parts missing, ${ms} ms`,
@@ -154,7 +161,7 @@ export class GanDual {
     const { url, headers, manifest } = found;
     const server = (found.page && new URL(found.page).searchParams.get('server')) || site.main;
     if (found.page && server) link.searchParams.set('server', server); // in riproduzione serve lo stesso file
-    const text = manifest ?? (await http.media(url, { headers: Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value])) }))?.text;
+    const text = manifest ?? (await http.media(url, { headers: lowered(headers) }))?.text;
     const master = MasterPlaylist.parse(text, url);
     if (!master) throw new SourceError(say`invalid ${site.name} playlist`);
     return { site, master, headers, url, page, link: link.href, server, language: info?.language };

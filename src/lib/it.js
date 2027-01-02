@@ -238,6 +238,7 @@ export const italian = {
   'quality not declared': 'qualità non dichiarata',
   '{0} server: {1}, {2} s': 'Server di {0}: {1}, {2} s',
   '{0} qualities: {1}': 'Qualità di {0}: {1}',
+  '{0} segments: {1}': 'Pezzi di {0}: {1}',
   '{0} audio: {1}': 'Audio di {0}: {1}',
   '{0}, after {1} s: {2}': '{0}, dopo {1} s: {2}',
   'Nothing better than VixSrc: no video offered': 'Niente di meglio di VixSrc: nessun video proposto',

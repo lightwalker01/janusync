@@ -193,7 +193,7 @@ export function fakeInternet(overrides = {}) {
   const calls = [];
   const sites = {
     'api.themoviedb.org': tmdb, 'vixsrc.to': vixsrc, 'video.movy.example': movy,
-    'video.cinejoy.example': () => m3u8('#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="en",NAME="English",URI="en.m3u8"', ...variant(3840, 2160, 20000000, 'uhd.m3u8'), ...variant(1920, 1080, 6000000, 'fhd.m3u8')),
+    'video.cinejoy.example': ({ pathname }) => (pathname.endsWith('hd.m3u8') ? m3u8('#EXT-X-MAP:URI="init.mp4"', 'a.m4s') : m3u8('#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="en",NAME="English",URI="en.m3u8"', ...variant(3840, 2160, 20000000, 'uhd.m3u8'), ...variant(1920, 1080, 6000000, 'fhd.m3u8'))),
     'guardoseries.autos': guardoserie, 'uqload.vc': uqload, 'www.raiplay.it': raiplay,
     'loadm.cam': () => json({ url: 'https://s9.loadm-cdn.example.net/film/master.m3u8' }),
     's7.video-cdn.example.org': () => m3u8(...variant(1280, 720, 3000000, 'v.m3u8')),
