@@ -1,6 +1,6 @@
 {
   "name": "janusync",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Film e serie TV alla massima qualità, con audio italiano: un server, un addon e un plugin Nuvio.",

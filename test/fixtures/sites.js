@@ -144,6 +144,7 @@ function raiplay({ pathname }, { body }) {
 }
 
 const MOVY = 'https://video.movy.example/27205/master.m3u8';
+const CINEJOY = 'https://video.cinejoy.example/master.m3u8';
 function movy({ pathname }) {
   if (pathname !== '/27205/master.m3u8') return m3u8('#EXTINF:4,', '/pezzo.ts');
   return m3u8(...variant(3840, 1600, 16000000, 'uhd.m3u8'), ...variant(1920, 800, 6000000, 'fhd.m3u8'), ...variant(1280, 534, 3000000, 'hd.m3u8'));
@@ -174,9 +175,13 @@ export function easyProxy({ archive = new Map(), measure = () => ({ status: 'ok'
       archive.set(pair.resolution, 'ok');
       return Response.json(result);
     }
-    if (!pathname.endsWith('/extractor/video') || searchParams.get('host') !== 'movy') return new Response('', { status: 404 });
+    if (!pathname.endsWith('/extractor/video')) return new Response('', { status: 404 });
     const page = searchParams.get('d').split('?')[0];
-    if (page === 'https://www.movy.sx/movie/555') return Response.json({ error: 'Movy: title not available on any server' }, { status: 404 });
+    if (searchParams.get('host') === 'cinejoy') {
+      if (page !== 'https://cinejoy.pk/watch/movie/27205') return Response.json({ error: 'Cinejoy: All Cinejoy servers failed' }, { status: 500 });
+      return Response.json({ destination_url: CINEJOY, request_headers: {}, source_page: `${page}?server=Nebula` });
+    }
+    if (page === 'https://www.movy.sx/movie/555' || page.includes('/tv/')) return Response.json({ error: 'Movy: title not available on any server' }, { status: 404 });
     if (page !== 'https://www.movy.sx/movie/27205') return new Response('Movy: no playable playlist https://api.example/x?seed=1', { status: 500 });
     return Response.json({ destination_url: MOVY, request_headers: { 'User-Agent': 'movy', Referer: 'https://www.movy.sx/' }, source_page: `${page}?server=miami`, ...found });
   };
@@ -186,7 +191,9 @@ export function easyProxy({ archive = new Map(), measure = () => ({ status: 'ok'
 export function fakeInternet(overrides = {}) {
   const calls = [];
   const sites = {
-    'api.themoviedb.org': tmdb, 'vixsrc.to': vixsrc, 'video.movy.example': movy, 'guardoseries.autos': guardoserie, 'uqload.vc': uqload, 'www.raiplay.it': raiplay,
+    'api.themoviedb.org': tmdb, 'vixsrc.to': vixsrc, 'video.movy.example': movy,
+    'video.cinejoy.example': () => m3u8('#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",LANGUAGE="en",NAME="English",URI="en.m3u8"', ...variant(3840, 2160, 20000000, 'uhd.m3u8')),
+    'guardoseries.autos': guardoserie, 'uqload.vc': uqload, 'www.raiplay.it': raiplay,
     'loadm.cam': () => json({ url: 'https://s9.loadm-cdn.example.net/film/master.m3u8' }),
     's7.video-cdn.example.org': () => m3u8(...variant(1280, 720, 3000000, 'v.m3u8')),
     's9.loadm-cdn.example.net': () => m3u8(...variant(1920, 1080, 6000000, 'v.m3u8')),

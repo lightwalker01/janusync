@@ -8,6 +8,7 @@ import { Preparation } from './preparation.js';
 import { SourceClient, SourceError } from './net/client.js';
 import { probe } from './probe.js';
 
+const NOTES_TIME = 60_000; // le note di una prova possono aspettare fonti lente
 const REUSE = { ttl: 60_000, max: 100 };
 
 /** Interroga le fonti attive. Ricerche uguali e vicine nel tempo condividono lo stesso risultato. */
@@ -146,7 +147,7 @@ export class Search {
 
   async #notes(source, query) {
     try {
-      return await source.inspect?.(query, this.#context(source, query, this.#client(source))) ?? [];
+      return await source.inspect?.(query, this.#context(source, query, this.#client(source, NOTES_TIME))) ?? [];
     } catch (error) {
       if (error instanceof SourceError) return [say`Check failed: ${error.text}`];
       throw error;
@@ -200,8 +201,8 @@ export class Search {
     return work;
   }
 
-  #client({ id, site, hosts }) {
-    const signal = AbortSignal.timeout(this.#timeout);
+  #client({ id, site, hosts }, timeout = this.#timeout) {
+    const signal = AbortSignal.timeout(timeout);
     const chosen = this.#config.sources.find((entry) => entry.id === id).site || site;
     return { signal, http: new SourceClient({ site: chosen, hosts, transport: this.#transport, signal }) };
   }

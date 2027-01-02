@@ -4,6 +4,11 @@ Versioni di JanuSync, dalla più recente: `v0.2.0` per le novità, `v0.1.1` per 
 
 Ogni PR che cambia il comportamento aggiunge qui la sua voce, sotto il numero indicato in `package.json`. Il workflow "Release" legge da qui titolo e note: la sezione inizia con `## vX.Y.Z: titolo`.
 
+## v0.2.0: Cinejoy in GanDual
+
+### Novità
+- "Prova titolo" mostra anche cosa offre Cinejoy: server, qualità e audio. Può servire più di mezzo minuto.
+
 ## v0.1.0: prima versione
 
 Un server personale che cerca film e serie TV su più fonti e dà a Stremio e Nuvio i link migliori, con audio italiano.

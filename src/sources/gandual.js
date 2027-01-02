@@ -12,8 +12,12 @@ const STATES = {
 };
 const MIN_LOST = 2; // un errore solo può essere passeggero
 const MAIN_SERVER = 'miami';
+/** Dati del titolo, o null se TMDB non risponde. */
+const known = (title) => title().catch((error) => { if (error instanceof SourceError) return null; throw error; });
 const digest = (text, length) => createHash('sha1').update(text).digest('hex').slice(0, length);
 const lines = ({ quality }) => Number.parseInt(quality, 10) || 0;
+const resolutions = ({ variants }) => variants.map(({ width, height, codecs, bandwidth }) => `${width}x${height} ${codecs.join('/')} ${(bandwidth / 1e6).toFixed(1)} Mbps`).join(', ') || say`not declared`;
+const sounds = (master) => master.languages('AUDIO').join(', ') || say`no separate track`;
 const describe = ({ quality, codecs, bandwidth }) => ({ container: 'hls', quality, codecs, bitrate: bandwidth });
 
 /**
@@ -55,16 +59,36 @@ export class GanDual {
     return master.best(MAX_VARIANTS).filter((variant) => lines(variant) >= MIN_LINES && (!italian || lines(variant) > lines(italian)));
   }
 
-  /** Per la prova di un titolo: tutto ciò che la playlist dichiara, e se c'è l'audio italiano. */
-  async inspect(query, context) {
+  /** Per la prova di un titolo. */
+  async inspect(query, context) { return (await Promise.all([this.#inspectMovy(query, context), GanDual.#inspectCinejoy(query, context)])).flat(); }
+
+  /** Cosa offre Cinejoy, che non è ancora fra i video proposti. Può impiegare più di mezzo minuto. */
+  static async #inspectCinejoy(query, { http, title, easyproxy, signal }) {
+    const started = performance.now();
+    const seconds = () => Math.round((performance.now() - started) / 1000);
+    try {
+      const id = await GanDual.#tmdbId(query, title);
+      if (!id) return [];
+      const page = `https://cinejoy.pk/watch/${query.isTv ? `tv/${id}/${query.season}/${query.episode}` : `movie/${id}`}`;
+      const found = await easyproxy.extract('cinejoy', page, signal);
+      if (!found) return [say`Cinejoy, after ${seconds()} s: ${say`Not found`}`];
+      const { master, server } = await GanDual.#playlist('Cinejoy', found, http);
+      return [say`Cinejoy server: ${server ?? say`not declared`}, ${seconds()} s`, say`Cinejoy qualities: ${resolutions(master)}`, say`Cinejoy audio: ${sounds(master)}`];
+    } catch (error) {
+      if (error instanceof SourceError) return [say`Cinejoy, after ${seconds()} s: ${error.text}`];
+      throw error;
+    }
+  }
+
+  /** Tutto ciò che la playlist di Movy dichiara, e se c'è l'audio italiano. */
+  async #inspectMovy(query, context) {
     const [opened, italian] = await Promise.all([this.#open(query, context), GanDual.#italian(context)]);
     if (!opened) return [];
     const started = performance.now();
     const check = italian && context.checkAudio ? await lostAudio(italian, context.http) : null;
     const ms = Math.round(performance.now() - started);
-    const variants = opened.master.variants.map(({ width, height, codecs, bandwidth }) => `${width}x${height} ${codecs.join('/')} ${(bandwidth / 1e6).toFixed(1)} Mbps`);
     return [
-      say`Movy server: ${opened.source.server}`, say`Movy qualities: ${variants.join(', ') || say`not declared`}`,
+      say`Movy server: ${opened.source.server}`, say`Movy qualities: ${resolutions(opened.master)}`, say`Movy audio: ${sounds(opened.master)}`,
       italian ? say`VixSrc Italian audio: available, ${italian.quality || say`quality not declared`}` : say`VixSrc Italian audio: missing`,
       check && say`Italian audio check: ${check.lost} of ${check.total} parts missing, ${ms} ms`,
       italian && !GanDual.#useful(opened.master, italian).length && say`Movy is no better than VixSrc: no video offered`,
@@ -101,9 +125,9 @@ export class GanDual {
 
   /** Il link lo ricava l'estrattore di EasyProxy; qui si legge solo la playlist. */
   async #open(query, { http, title, easyproxy, signal }) {
-    const info = await title().catch((error) => { if (error instanceof SourceError) return null; throw error; });
-    const id = query.id.startsWith('tt') ? info?.tmdbId : query.id;
+    const id = await GanDual.#tmdbId(query, title);
     if (!id) return null;
+    const info = await known(title);
     const page = `${this.site}/${query.isTv ? `tv/${id}/${query.season}/${query.episode}` : `movie/${id}`}`;
     // Titolo, anno e ID IMDb servono solo ai server secondari di Movy.
     const link = new URL(page);
@@ -111,12 +135,18 @@ export class GanDual {
     const found = await easyproxy.extract('movy', link.href, signal);
     if (!found) return null;
 
-    const { url, headers, manifest } = found;
-    const server = (found.page && new URL(found.page).searchParams.get('server')) || MAIN_SERVER;
+    const { master, server = MAIN_SERVER } = await GanDual.#playlist('Movy', found, http);
     if (found.page) link.searchParams.set('server', server); // in riproduzione serve lo stesso file
-    const text = manifest ?? (await http.media(url, { headers: Object.fromEntries(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value])) }))?.text;
+    return { master, headers: found.headers, url: found.url, source: { page, link: link.href, server, language: info?.language } };
+  }
+
+  static async #tmdbId({ id }, title) { return id.startsWith('tt') ? (await known(title))?.tmdbId : id; }
+
+  /** Playlist di un video trovato da un estrattore, e il server che ha risposto, se EasyProxy lo indica. */
+  static async #playlist(name, { url, headers, page, manifest }, http) {
+    const text = manifest ?? (await http.media(url, { headers: Object.fromEntries(Object.entries(headers).map(([key, value]) => [key.toLowerCase(), value])) }))?.text;
     const master = MasterPlaylist.parse(text, url);
-    if (!master) throw new SourceError(say`invalid ${'Movy'} playlist`);
-    return { master, headers, url, source: { page, link: link.href, server, language: info?.language } };
+    if (!master) throw new SourceError(say`invalid ${name} playlist`);
+    return { master, server: (page && new URL(page).searchParams.get('server')) || undefined };
   }
 }
